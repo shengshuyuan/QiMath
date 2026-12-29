@@ -1,0 +1,309 @@
+/**
+ * [INPUT]: 读取 sky-ui.js 的节点、答题回调、游戏状态和 MT.skyAdaptive 等级。
+ * [OUTPUT]: MT.skyHUD.create 返回当前视图的节点与反馈方法。
+ * [POS]: 同步题卡、数字盘、跳跃提示、目标和半程装备选择。判题和计时由 sky-game.js 驱动。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+(function (MT) {
+  'use strict';
+
+  function fmtTime(sec) {
+    var s = Math.max(0, Math.ceil(sec));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function cacheDom(root) {
+    function q(id) { return root.querySelector('#' + id); }
+    var dom = {
+      shell: q('sky-shell'), stage: q('sky-stage'), labels: q('sky-labels'),
+      hudTop: q('sky-hud-top'), hudBottom: q('sky-hud-bottom'),
+      hearts: q('sky-hearts'), guide: q('sky-guide'), guideText: q('sky-guide-text'),
+      islandBadge: q('sky-island-badge'), tierBadge: q('sky-tier-badge'), beans: q('sky-beans'),
+      gemsNum: q('sky-gems-num'), btnPause: q('sky-btn-pause'), toast: q('sky-toast'),
+      timerBox: q('sky-timer-box'), timerVal: q('sky-timer-val'), timerDelta: q('sky-timer-delta'),
+      streakBanner: q('sky-streak-banner'), promptCard: q('sky-prompt-card'),
+      promptExpr: q('sky-prompt-expr'), promptSub: q('sky-prompt-sub'),
+      btnSpeak: q('sky-btn-speak'), btnHint: q('sky-btn-hint'), hintBar: q('sky-hint-bar'),
+      btnWild: q('sky-btn-wild'), wildRing: q('sky-wild-ring'),
+      btnAttack: q('sky-btn-attack'), btnJump: q('sky-btn-jump'),
+      joyZone: q('sky-joy-zone'), joyBase: q('sky-joy-base'), joyKnob: q('sky-joy-knob'),
+      keypad: q('sky-keypad'), kpVal: q('sky-kp-val'), kpGrid: q('sky-kp-grid'), kpClose: q('sky-kp-close'),
+      lobby: q('sky-lobby'), statsStrip: q('sky-stats-strip'), questsStrip: q('sky-quests-strip'),
+      scopeRow: q('sky-scope-row'), modeRow: q('sky-mode-row'),
+      btnStart: q('sky-btn-start'), btnCamp: q('sky-btn-camp'), crateBadge: q('sky-crate-badge'),
+      btnBackHome: q('sky-btn-back-home'),
+      camp: q('sky-camp'), campGems: q('sky-camp-gems'), campClose: q('sky-camp-close'),
+      crateBanner: q('sky-crate-banner'), shopPets: q('sky-shop-pets'), shopHats: q('sky-shop-hats'), shopTrails: q('sky-shop-trails'),
+      modal: q('sky-modal'), modalBody: q('sky-modal-body')
+    };
+    var btns = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'];
+    dom.kpGrid.innerHTML = btns.map(function (ch) {
+      var cls = ch === '✓' ? ' is-ok' : ch === '⌫' ? ' is-del' : '';
+      return '<button type="button" class="sky-kp-btn' + cls + '" data-kp="' + ch + '">' + ch + '</button>';
+    }).join('');
+    return dom;
+  }
+
+  function create(root, S, getProfile, GOALS_PER_ISLAND, handleAnswer) {
+    var dom = cacheDom(root);
+    var lastHearts, lastBeans, selected;
+    var system = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var effects = new Set();
+
+    function reduced() {
+      return system.matches || !!(MT.progress && MT.progress.settings && MT.progress.settings.reduceMotion === 'on');
+    }
+
+    function play(el, frames, duration, delay) {
+      if (!el || !el.animate || reduced()) return;
+      var fx = el.animate(frames, { duration: duration, delay: delay || 0, easing: 'ease-out' });
+      effects.add(fx);
+      fx.onfinish = fx.oncancel = function () { effects.delete(fx); };
+    }
+
+    function select(target) {
+      if (target === selected) return;
+      if (selected) selected.entity.tag.el.classList.remove('is-targeted');
+      selected = target;
+      if (target) target.entity.tag.el.classList.add('is-targeted');
+    }
+
+    function reset() {
+      select(null);
+      effects.forEach(function (fx) { fx.cancel(); });
+      effects.clear();
+      dom.shell.classList.remove('is-paused');
+      dom.streakBanner.hidden = dom.timerDelta.hidden = dom.toast.hidden = true;
+      dom.promptCard.classList.remove('is-solved');
+    }
+
+    function toggleKeypad(open) {
+      if (open && (!S.question || !S.inGame || S.paused || S.gateTransition || (S.modeState && S.modeState.locked))) return;
+      S.keypadOpen = !!open;
+      S.keypadValue = '';
+      if (dom.keypad) dom.keypad.hidden = !S.keypadOpen;
+      if (dom.kpVal) dom.kpVal.textContent = '?';
+    }
+
+    // 修复逐位试探漏洞：需点 ✓ 或按回车统一判定（杜绝只凭长度试错）
+    function handleKeypadInput(ch) {
+      if (!S.question || !S.inGame || S.paused || S.gateTransition || (S.modeState && S.modeState.locked)) return;
+      if (ch === '⌫') {
+        S.keypadValue = S.keypadValue.slice(0, -1);
+        dom.kpVal.textContent = S.keypadValue || '?';
+        return;
+      }
+      if (ch === '✓') {
+        if (!S.keypadValue.length) return;
+        var num = parseInt(S.keypadValue, 10);
+        var ok = num === S.question.answer;
+        S.keypadValue = '';
+        dom.kpVal.textContent = '?';
+        handleAnswer(num, ok, true);
+        return;
+      }
+      if (S.keypadValue.length < 3) {
+        S.keypadValue += ch;
+        dom.kpVal.textContent = S.keypadValue;
+      }
+    }
+
+    function guide() {
+      var guide = S.modeDef.guide;
+      if (S.modeDef.id === 'boss' && getProfile().relaxMode) guide = '跳过红圈得 2 颗宝石。悠闲模式碰圈不扣心！';
+      if (!S.renderer.webgl && (S.modeDef.id === 'critter' || S.modeDef.id === 'boss')) guide = '点正确的数字牌，击碎水晶！';
+      dom.guideText.textContent = guide;
+      dom.guide.hidden = false;
+      clearTimeout(S._guideTimer);
+      S._guideTimer = setTimeout(function () { if (dom.guide) dom.guide.hidden = true; }, 4500);
+    }
+
+    var cue = '';
+    function ringCue() {
+      var state = S.modeState, ring = state.shock;
+      var ready = !state.locked && ring.active && !ring.hitThisWave &&
+        ring.previousGap > 0 && ring.previousGap <= (ring.bonus ? 3.5 : 3);
+      var next = ready ? 'jump' : ring.bonus && ring.rewarded ? 'charged' : '';
+      if (next === cue) return;
+      cue = next;
+      dom.btnJump.classList.toggle('is-ready',ready);
+      if (!state.locked) {
+        dom.promptSub.textContent = ready ? '现在按 ↑ 跳！' : cue === 'charged'
+          ? '金环到手！答对额外 +3 💎' : actionTip();
+      }
+    }
+
+    function actionTip() {
+      if (S.question.isRetry) return '再试一次，慢慢算';
+      if (S.question.isBounty) return '⭐ 悬赏题，答对双倍宝石';
+      if (S.modeDef.id === 'soccer') return '点击球门数字牌射门';
+      if (S.renderer.webgl && S.modeDef.id === 'critter') return '跳过金环再答对，额外 +3 💎';
+      if (S.renderer.webgl && S.modeDef.id === 'boss') return '按 ↑ 跳过红圈，首次 +2 💎';
+      return '点数字牌直冲，或跑跳撞击！';
+    }
+
+    function question() {
+      cue = '';
+      dom.btnJump.classList.remove('is-ready');
+      dom.hintBar.hidden = true;
+      dom.promptExpr.textContent = S.question.expr;
+      dom.promptSub.textContent = actionTip();
+      if (S.keypadOpen) dom.kpVal.textContent = '?';
+      select(null);
+      dom.streakBanner.hidden = true;
+      dom.promptCard.classList.remove('is-solved');
+      play(dom.promptExpr, [{opacity: 0.4, translate: '0 6px'}, {opacity: 1, translate: '0 0'}], 190);
+      renderHUD();
+    }
+
+    function reward(item, text) {
+      dom.btnJump.classList.remove('is-ready');
+      select(null);
+      dom.streakBanner.textContent = text;
+      dom.streakBanner.hidden = false;
+      dom.hintBar.hidden = true;
+      dom.promptCard.classList.add('is-solved');
+      dom.promptExpr.textContent = S.question.resolved;
+      dom.promptSub.textContent = S.islandFreed === GOALS_PER_ISLAND ? '石门已打开' : '本岛进度 ' + S.islandFreed + ' / ' + GOALS_PER_ISLAND;
+      if (reduced()) return;
+      var pill = dom.gemsNum.parentNode;
+      var from = (item ? item.entity.tag.el : dom.promptExpr).getBoundingClientRect();
+      var to = pill.getBoundingClientRect();
+      var x = from.left + from.width / 2 - to.left - to.width / 2;
+      var y = from.top + from.height / 2 - to.top - to.height / 2;
+      // 以宝石栏为终点。复用三个装饰节点，切题时无需回收。
+      if (!pill.querySelector('.sky-spark')) {
+        for (var i = 0; i < 3; i++) {
+          var spark = document.createElement('i');
+          spark.className = 'sky-spark';
+          spark.setAttribute('aria-hidden', 'true');
+          pill.appendChild(spark);
+        }
+      }
+      pill.querySelectorAll('.sky-spark').forEach(function (el, n) {
+        play(el, [
+          { translate: x+'px '+y+'px', opacity: 0, scale: '0.4' },
+          { translate: (x*0.84+22*(n-1))+'px '+(y*0.7-22)+'px', opacity: 1, scale: '1.25', offset: 0.32 },
+          { translate: '0 0', opacity: 0.9, scale: '0.6' }
+        ], 390, n*48);
+      });
+      play(pill, {scale: ['1','1.14','1']}, 185, 405);
+      play(dom.beans.children[S.islandFreed-1], {scale: ['0.6','1.45','1']}, 300);
+    }
+
+    function retry(item, protectedHit) {
+      select(null);
+      play(item ? item.entity.tag.el : dom.kpVal, {translate: ['0','-5px','4px','-2px','0']}, 260);
+      if (!protectedHit) play(dom.hearts.children[S.hearts], {scale: ['1.3','0.65','1']}, 320);
+    }
+
+    function renderHUD() {
+      var p = getProfile();
+      var tier = MT.skyAdaptive.getDomainTier(p, S.scope);
+      var heartsHTML = '';
+      for (var h = 0; h < S.maxHearts; h++) heartsHTML += '<span class="sky-heart' + (h < S.hearts ? ' is-full' : ' is-empty') + '">❤</span>';
+      if (heartsHTML !== lastHearts) dom.hearts.innerHTML = lastHearts = heartsHTML;
+
+      var beansHTML = '';
+      for (var b = 0; b < GOALS_PER_ISLAND; b++) beansHTML += '<span class="sky-bean' + (b < S.islandFreed ? ' is-lit' : '') + '"></span>';
+      if (beansHTML !== lastBeans) {
+        dom.beans.innerHTML = lastBeans = beansHTML;
+        if (S.islandFreed < GOALS_PER_ISLAND/2) {
+          var marker = dom.beans.children[GOALS_PER_ISLAND/2-1];
+          marker.classList.add('is-gift');
+          marker.title = '答对三题，挑一件装备';
+        }
+      }
+      dom.islandBadge.textContent = '第 ' + S.islandNum + ' 岛 · ' + (S.modeDef ? S.modeDef.name : '');
+      dom.tierBadge.textContent = 'Lv.' + tier + ' ' + MT.skyAdaptive.TIER_NAMES[tier];
+      if (S.player.gift) dom.tierBadge.textContent = S.player.gift === 'shield' ? '🛡 护盾 ×1' : '💎 每题 +3';
+      dom.gemsNum.textContent = p.gems;
+
+      dom.timerVal.textContent = p.relaxMode ? '🌱 悠闲' : fmtTime(S.timeLeft);
+      dom.timerBox.classList.toggle('is-urgent', !p.relaxMode && S.timeLeft <= 10 && S.wildLeft <= 0);
+      dom.timerBox.classList.toggle('is-frozen', S.wildLeft > 0);
+
+      var ready = S.wildCharge >= 100 && S.wildLeft <= 0;
+      dom.btnWild.classList.toggle('is-ready', ready);
+      dom.wildRing.style.setProperty('--pct', (S.wildLeft > 0 ? 100 : S.wildCharge) + '%');
+    }
+
+    function flashTimerDelta(text) {
+      dom.timerDelta.textContent = text;
+      dom.timerDelta.className = 'sky-timer-delta ' + (text.charAt(0) === '+' ? 'is-plus' : 'is-minus');
+      dom.timerDelta.hidden = false;
+      clearTimeout(S._deltaTimer);
+      S._deltaTimer = setTimeout(function () { if (dom.timerDelta) dom.timerDelta.hidden = true; }, 950);
+    }
+
+    function showToast(text, kind) {
+      dom.toast.textContent = text;
+      dom.toast.className = 'sky-toast is-' + (kind || 'up');
+      dom.toast.hidden = false;
+      clearTimeout(S._toastTimer);
+      S._toastTimer = setTimeout(function () { if (dom.toast) dom.toast.hidden = true; }, 2600);
+    }
+
+    function pause(paused) {
+      dom.shell.classList.toggle('is-paused', paused);
+      effects.forEach(function (fx) { if (paused) fx.pause(); else fx.play(); });
+    }
+
+    function offer(next) {
+      S.paused = true;
+      pause(true);
+      dom.toast.hidden = dom.guide.hidden = true;
+      dom.modal.hidden = false;
+      var panel = dom.modalBody;
+      panel.innerHTML = '<section class="sky-supply" role="dialog" aria-modal="true" aria-labelledby="sky-gift-title">' +
+        '<small>第 ' + S.islandNum + ' 岛　✦　已过半程</small><h3 id="sky-gift-title">给小龙选一件装备</h3>' +
+        '<div class="sky-gifts">' +
+        '<button type="button" data-gift="shield"><svg viewBox="0 0 88 88" aria-hidden="true">' +
+        '<path fill="#147bb8" stroke="#164476" stroke-width="4" d="M44 5 78 18Q78 67 44 82Q10 67 10 18Z"/>' +
+        '<path fill="#64e4ff" stroke="#dffbff" stroke-width="4" d="M44 12 70 23Q69 57 44 72Q19 57 18 23Z"/>' +
+        '<path fill="#238cda" d="M44 15 68 24Q66 56 44 69Z"/><path fill="white" d="M44 22 49 35 62 41 49 46 44 60 39 46 26 41 39 35Z"/></svg>' +
+        '<strong>泡泡护盾</strong><span>抵挡一次扣心</span></button>' +
+        '<button type="button" data-gift="star"><svg viewBox="0 0 88 88" aria-hidden="true">' +
+        '<path fill="#ffc940" stroke="#b05412" stroke-linejoin="round" stroke-width="5" d="M44 5 56 29 82 33 63 52 68 79 44 66 20 79 25 52 6 33 32 29Z"/>' +
+        '<path fill="#fff6ad" d="M44 10 44 44 11 35 33 32Z"/><path fill="#ff922b" d="M44 44 77 35 60 51 65 74 44 63Z"/>' +
+        '<path fill="#fff" d="M44 23 51 39 65 43 50 48 44 61 38 48 23 43 38 39Z"/></svg>' +
+        '<strong>寻宝星</strong><span>每答对一题 +3 💎</span></button></div>' +
+        '<p>还有 3 题 · 装备仅本岛有效</p></section>';
+      var buttons = panel.querySelectorAll('[data-gift]');
+      buttons.forEach(function (button, i) {
+        button.onkeydown = function (e) {
+          if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            buttons[1-i].focus();
+          }
+        };
+        button.onclick = function () {
+          if (!S.paused || !dom.modal.contains(button)) return;
+          S.player.gift = button.dataset.gift;
+          dom.modal.hidden = true;
+          panel.innerHTML = '';
+          S.paused = false;
+          pause(false);
+          next();
+          if (MT.sound) MT.sound.play('gem');
+          S.renderer.burstParticles(S.player.x,1,S.player.z,i ? 0xffca3a : 0x59edff,14);
+        };
+      });
+      buttons[0].focus({preventScroll:true});
+    }
+
+    return { dom: dom, render: renderHUD, toast: showToast, delta: flashTimerDelta,
+      toggleKeypad:toggleKeypad, keypadInput:handleKeypadInput,
+      guide: guide, ringCue: ringCue, select: select, question: question, reward: reward, retry: retry, reset: reset,
+      reduced: reduced, pause: pause, offer: offer };
+  }
+
+  function syncPills(row, dataKey, val) {
+    var kids = row.querySelectorAll('.sky-pill');
+    for (var i = 0; i < kids.length; i++) kids[i].classList.toggle('is-on', kids[i].dataset[dataKey] === val);
+  }
+
+  MT.skyHUD = { syncPills: syncPills, create: create, fmtTime: fmtTime };
+})(window.MT);

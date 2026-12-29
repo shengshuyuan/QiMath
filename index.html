@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!-- /**
+ * [INPUT]: 按顺序加载原生样式和 MT 脚本。
+ * [OUTPUT]: 提供目录、课程与云海冒险挂载点。
+ * [POS]: 静态站点入口，交互由 app.js 初始化。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+-->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -18,6 +25,8 @@
 <link rel="stylesheet" href="css/topics.css?v=2.9.1">
 <link rel="stylesheet" href="css/money.css?v=2.9.1">
 <link rel="stylesheet" href="css/navigation.css?v=2.9.1">
+<link rel="stylesheet" href="css/sky.css?v=3.4.3">
+<link rel="stylesheet" href="css/sky-duel.css?v=3.4.3">
 </head>
 <body>
 
@@ -150,6 +159,15 @@
 <main class="app-main">
   <section id="catalog-page" aria-labelledby="catalog-title">
     <div class="catalog-intro"><p class="topic-eyebrow">一步一步，学会数学</p><h2 id="catalog-title" tabindex="-1">今天想学什么？</h2><p>选一门课程，看懂方法，再自己试一试。</p></div>
+    <button type="button" class="sky-hero-banner" id="sky-hero-banner">
+      <span class="sky-hero-left">
+        <span class="sky-hero-copy">
+          <b>Wilder 的云海冒险</b>
+          <small id="sky-hero-sub">在五座浮空岛上练习加减乘除</small>
+        </span>
+      </span>
+      <span class="sky-hero-cta">立即出发 →</span>
+    </button>
     <button type="button" class="today-recommend" id="today-recommend" hidden></button>
     <button type="button" class="continue-course" id="btn-continue" hidden></button>
     <button type="button" class="wrong-banner" id="wrong-banner" hidden></button>
@@ -178,6 +196,7 @@
     </div>
   </section>
   <section class="panel" id="panel-topic" aria-label="知识学习与练习" hidden></section>
+  <section class="panel" id="panel-sky" aria-label="Wilder 的 3D 云海冒险" hidden></section>
   <section class="panel" id="panel-explore" role="region" aria-label="图示探究台">
     <div class="seg div-story" id="div-story" role="group" aria-label="除法看法" hidden>
       <button type="button" class="seg-btn is-on" data-story="share" aria-pressed="true">平均分</button>
@@ -327,6 +346,7 @@
       <div class="seg seg-mode" id="game-submode">
         <button type="button" class="seg-btn is-on" data-game="bubbles">🎈 气球爆破</button>
         <button type="button" class="seg-btn" data-game="impostor">🕵️ 找出捣蛋鬼</button>
+        <button type="button" class="seg-btn" data-game="sky">🏝️ 云海冒险 3D</button>
       </div>
       <button type="button" class="btn btn-soft btn-game-reset" id="btn-game-reset">重新开始</button>
     </div>
@@ -364,6 +384,9 @@
       <div class="game-feedback" id="impostor-feedback" hidden></div>
       <div class="game-summary-card" id="impostor-summary" hidden></div>
     </div>
+
+    <!-- 游戏 3：3D 云海冒险（按当前加减乘除单科出题） -->
+    <div class="game-view" id="game-view-sky" hidden></div>
   </section>
 
 </main>
@@ -384,7 +407,7 @@
     <div class="badges-modal-head">
       <div class="badges-head-left">
         <h2 id="badges-title"><svg class="title-svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/></svg>荣誉勋章馆</h2>
-        <span class="badge-stat" id="badge-stat">已收集 0 / 14 枚勋章</span>
+        <span class="badge-stat" id="badge-stat">已收集 0 / 16 枚勋章</span>
       </div>
       <button type="button" class="btn btn-soft badges-close" id="badges-close" aria-label="关闭">✕</button>
     </div>
@@ -413,17 +436,32 @@
 <script src="js/div.js?v=2.6.6"></script>
 <script src="js/add.js?v=2.6.6"></script>
 <script src="js/sub.js?v=2.6.6"></script>
-<script src="js/storage.js?v=2.9.0"></script>
+<script src="js/storage.js?v=3.1.0"></script>
+<script src="js/vendor/three.min.js?v=3.0.0"></script>
+<script src="js/sky-adaptive.js?v=3.4.3"></script>
+<script src="js/sky-dragon.js?v=3.4.3"></script>
+<script src="js/sky-cast.js?v=3.4.3"></script>
+<script src="js/sky-meshes.js?v=3.4.3"></script>
+<script src="js/sky-landscape.js?v=3.4.3"></script>
+<script src="js/sky-art.js?v=3.4.3"></script>
+<script src="js/sky-motion.js?v=3.4.3"></script>
+<script src="js/sky-renderer.js?v=3.4.3"></script>
+<script src="js/sky-modes.js?v=3.4.3"></script>
+<script src="js/sky-ui.js?v=3.4.3"></script>
+<script src="js/sky-hud.js?v=3.4.3"></script>
+<script src="js/sky-duel-art.js?v=3.4.3"></script>
+<script src="js/sky-duel.js?v=3.4.3"></script>
+<script src="js/sky-game.js?v=3.4.3"></script>
 <script src="js/voice-clips.js?v=2.8.0"></script>
 <script src="js/speech.js?v=2.8.0"></script>
-<script src="js/sound.js?v=2.6.6"></script>
+<script src="js/sound.js?v=3.1.8"></script>
 <script src="js/confetti.js?v=2.9.0"></script>
-<script src="js/badges.js?v=2.6.6"></script>
+<script src="js/badges.js?v=3.0.0"></script>
 <script src="js/visuals.js?v=2.6.6"></script>
 <script src="js/explore.js?v=2.6.6"></script>
 <script src="js/table.js?v=2.6.6"></script>
 <script src="js/quiz.js?v=2.9.1"></script>
-<script src="js/games.js?v=2.6.6"></script>
+<script src="js/games.js?v=3.0.0"></script>
 <script src="js/print.js?v=2.9.0"></script>
 <script src="js/mixed.js?v=2.9.0"></script>
 <script src="js/length.js?v=2.6.6"></script>
@@ -432,12 +470,12 @@
 <script src="js/mass.js?v=2.6.6"></script>
 <script src="js/money.js?v=2.9.0"></script>
 <script src="js/money-games.js?v=2.9.0"></script>
-<script src="js/topic-games.js?v=2.9.0"></script>
+<script src="js/topic-games.js?v=2.9.1"></script>
 <script src="js/topic-widgets.js?v=2.9.0"></script>
 <script src="js/topics.js?v=2.9.1"></script>
-<script src="js/navigation.js?v=2.9.0"></script>
+<script src="js/navigation.js?v=3.0.0"></script>
 <script src="js/insights.js?v=2.9.0"></script>
-<script src="js/app.js?v=2.9.1"></script>
+<script src="js/app.js?v=3.1.1"></script>
 <script>
 (function () {
   var ok = window.MT && MT.core && MT.visuals && MT.app;

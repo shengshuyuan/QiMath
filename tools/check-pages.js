@@ -16,7 +16,7 @@ var { spawn, execSync } = require('node:child_process');
 var ROOT = path.join(__dirname, '..');
 var shotDir = process.argv.indexOf('--shots') !== -1 ? process.argv[process.argv.indexOf('--shots') + 1] : '';
 var VIEWPORTS = [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile', width: 390, height: 844 }];
-var ROUTES = ['#/catalog'];
+var ROUTES = ['#/catalog', '#/sky'];
 ['add', 'mul', 'div'].forEach(function (c) { ROUTES.push('#/course/' + c + '/explore/learn', '#/course/' + c + '/quiz/practice', '#/course/' + c + '/games/practice', '#/course/' + c + '/quiz/wrong'); });
 ROUTES.push('#/course/sub/table/learn');
 ['mixed', 'length', 'angle', 'time', 'mass', 'money'].forEach(function (c) { ROUTES.push('#/course/' + c + '/_/learn', '#/course/' + c + '/_/practice', '#/course/' + c + '/_/practice/impostor', '#/course/' + c + '/_/wrong'); });

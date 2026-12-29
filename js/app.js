@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取 MT 路由、课程与本地学习进度。
+ * [OUTPUT]: 初始化应用，同步目录、面板和设置。
+ * [POS]: 应用入口，连接导航与各课程。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 (function (MT) {
   'use strict';
 
@@ -153,7 +159,7 @@
     body.innerHTML = '<div class="report-summary-grid">' +
       '<div class="report-stat-box"><b>' + summary.started + ' / ' + MT.navigation.courses.length + '</b><span>已学课程</span></div>' +
       '<div class="report-stat-box' + (summary.wrongTotal ? ' is-alert' : '') + '"><b>' + summary.wrongTotal + '</b><span>待复习错题</span></div>' +
-      '<div class="report-stat-box"><b>' + badgesCount + ' / 14</b><span>收集勋章</span></div>' +
+      '<div class="report-stat-box"><b>' + badgesCount + ' / 16</b><span>收集勋章</span></div>' +
       '<div class="report-stat-box"><b>' + act.totalDays + ' 天</b><span>累计练习</span></div>' +
       '</div>' + listHTML +
       '<div class="report-tip">' + summary.tip + '</div>' +
@@ -210,6 +216,13 @@
     });
     var tip = renderTodayRecommend(stats);
     renderWrongBanner(stats, tip);
+    var skyBanner = document.getElementById('sky-hero-banner');
+    if (skyBanner && MT.progress && MT.progress.sky && MT.skyAdaptive) {
+      var sk = MT.progress.sky;
+      var tName = MT.skyAdaptive.TIER_NAMES[sk.tier] || '云海新星';
+      var copy = skyBanner.querySelector('#sky-hero-sub');
+      if (copy) copy.textContent = 'Lv.' + sk.tier + ' ' + tName + ' · 最高第 ' + Math.max(1, sk.bestIsland) + ' 岛';
+    }
     var last = MT.navigation.parse(MT.progress.settings.lastLocation);
     var resume = document.getElementById('btn-continue');
     var sameAsTip = tip && last.page === 'course' && tip.course === last.course && tip.mode === last.mode;
@@ -259,23 +272,34 @@
     if (MT.badges) MT.badges.close();
     closeReportModal();
     if (MT.games) MT.games.pause();
+    if (MT.sky) MT.sky.unmount();
     MT.table.close();
     MT.topics.leave();
     closeSettings();
-    ['explore', 'table', 'quiz', 'games', 'topic'].forEach(function (name) { document.getElementById('panel-' + name).hidden = true; });
+    ['explore', 'table', 'quiz', 'games', 'topic', 'sky'].forEach(function (name) {
+      var el = document.getElementById('panel-' + name);
+      if (el) el.hidden = true;
+    });
     var catalog = route.page === 'catalog';
-    currentTopic = catalog ? 'catalog' : MT.navigation.course(route.course).topic;
+    var isSky = route.page === 'sky';
+    currentTopic = catalog ? 'catalog' : isSky ? 'sky' : MT.navigation.course(route.course).topic;
     document.body.classList.toggle('topic-basic', currentTopic === 'basic');
     document.body.classList.toggle('in-catalog', catalog);
     document.body.classList.remove('is-practicing');
     document.getElementById('catalog-page').hidden = !catalog;
-    document.getElementById('course-heading').hidden = catalog;
+    document.getElementById('course-heading').hidden = catalog || isSky;
     document.getElementById('btn-directory').setAttribute('aria-current', catalog ? 'page' : 'false');
-    document.getElementById('btn-print').hidden = catalog;
+    document.getElementById('btn-print').hidden = catalog || isSky;
     document.getElementById('btn-badges').hidden = false;
     document.querySelectorAll('[data-basic-setting]').forEach(function (row) { row.hidden = currentTopic !== 'basic'; });
     if (catalog) renderCatalog();
-    else {
+    else if (isSky) {
+      var skyPanel = document.getElementById('panel-sky');
+      if (skyPanel) {
+        skyPanel.hidden = false;
+        if (MT.sky) MT.sky.mount(skyPanel, { embedded: false });
+      }
+    } else {
       var c = MT.navigation.course(route.course);
       MT.progress.settings.topic = c.topic;
       document.getElementById('course-domain').textContent = c.domain;
@@ -297,7 +321,8 @@
     if (MT.bus) MT.bus.emit('tab:change', { page: route.page, course: route.course });
     window.scrollTo(0, 0);
     if (catalog || previous.course !== route.course) {
-      document.getElementById(catalog ? 'catalog-title' : 'course-title').focus({ preventScroll: true });
+      var focusEl = document.getElementById(catalog ? 'catalog-title' : isSky ? 'sky-btn-start' : 'course-title');
+      if (focusEl && focusEl.focus) focusEl.focus({ preventScroll: true });
     }
   }
 
@@ -631,6 +656,13 @@
     document.getElementById('btn-continue').addEventListener('click', function () {
       openRoute(MT.navigation.parse(MT.progress.settings.lastLocation));
     });
+    var skyHero = document.getElementById('sky-hero-banner');
+    if (skyHero) {
+      skyHero.addEventListener('click', function () {
+        MT.sound.play('click');
+        openRoute({ page: 'sky' });
+      });
+    }
     document.getElementById('wrong-banner').addEventListener('click', function (e) {
       openRoute({ course: e.currentTarget.dataset.course, mode: 'wrong' });
     });

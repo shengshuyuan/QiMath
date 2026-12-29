@@ -1,8 +1,19 @@
+/**
+ * [INPUT]: depends on localStorage, window.MT.navigation, window.MT.mul, window.MT.skyAdaptive
+ * [OUTPUT]: provides MT.storage (load, save, flush, reset, backup, readBackup, importBackup, defaults)
+ * [POS]: Single persistence & strict backup-validation layer for mt99.progress.v1 across all QiMath courses and 3D Sky Islands.
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ */
 (function (MT) {
   'use strict';
 
   var KEY = 'mt99.progress.v1';
   var BROKEN = 'mt99.progress.broken.';
+  var SKY_PETS = ['bunny', 'fox', 'pup', 'dragon'];
+  var SKY_HATS = ['redcap', 'astro', 'wizard', 'crown'];
+  var SKY_TRAILS = ['star', 'rainbow', 'flame', 'bolt'];
+  var SKY_SCOPES = ['addsub', 'add', 'sub', 'mul', 'div', 'all'];
+  var SKY_DOMAINS = ['addsub', 'mul', 'div', 'all'];
 
   var available = true;
   var mem = null;
@@ -58,6 +69,30 @@
       subWrong: {},
       subLevels: defaultLevels(6),
       topics: {},
+      sky: {
+        rating: 370,
+        tier: 4,
+        placementLeft: 5,
+        ratings: { addsub: 370, mul: 280, div: 250, all: 340 },
+        tiers: { addsub: 4, mul: 3, div: 2, all: 4 },
+        placements: { addsub: 5, mul: 5, div: 5, all: 5 },
+        gems: 0,
+        bestIsland: 0,
+        bestStreak: 0,
+        totalFreed: 0,
+        pet: 'bunny',
+        unlockedPets: ['bunny'],
+        petLevels: { bunny: 1, fox: 1, pup: 1, dragon: 1 },
+        hat: 'redcap',
+        unlockedHats: ['redcap'],
+        trail: 'star',
+        unlockedTrails: ['star'],
+        crates: 0,
+        taskScope: 'addsub',
+        relaxMode: false,
+        skyWrong: [],
+        quests: null
+      },
       badges: [],
       settings: {
         speechOn: true,
@@ -216,6 +251,53 @@
     if (Array.isArray(data.badges)) {
       d.badges = data.badges;
     }
+    if (data.sky && typeof data.sky === 'object' && !Array.isArray(data.sky)) {
+      if (MT.skyAdaptive && MT.skyAdaptive.normalizeProfile) {
+        d.sky = MT.skyAdaptive.normalizeProfile(data.sky);
+      } else {
+        var sk = data.sky;
+        if (typeof sk.rating === 'number' && Number.isFinite(sk.rating)) d.sky.rating = Math.max(100, Math.min(1000, Math.round(sk.rating)));
+        d.sky.tier = Math.max(1, Math.min(10, Math.floor((d.sky.rating - 100) / 90) + 1));
+        if (typeof sk.placementLeft === 'number' && Number.isFinite(sk.placementLeft)) d.sky.placementLeft = Math.max(0, Math.min(5, Math.floor(sk.placementLeft)));
+        if (sk.ratings && typeof sk.ratings === 'object') {
+          SKY_DOMAINS.forEach(function (k) {
+            if (typeof sk.ratings[k] === 'number' && Number.isFinite(sk.ratings[k])) d.sky.ratings[k] = Math.max(100, Math.min(1000, Math.round(sk.ratings[k])));
+          });
+        } else d.sky.ratings.addsub = d.sky.rating;
+        if (sk.placements && typeof sk.placements === 'object') {
+          SKY_DOMAINS.forEach(function (k) {
+            if (typeof sk.placements[k] === 'number' && Number.isFinite(sk.placements[k])) d.sky.placements[k] = Math.max(0, Math.min(5, Math.floor(sk.placements[k])));
+          });
+        } else d.sky.placements.addsub = d.sky.placementLeft;
+        ['gems', 'bestIsland', 'bestStreak', 'totalFreed', 'crates'].forEach(function (k) {
+          if (typeof sk[k] === 'number' && Number.isFinite(sk[k]) && sk[k] >= 0) d.sky[k] = Math.floor(sk[k]);
+        });
+        if (Array.isArray(sk.unlockedPets)) {
+          d.sky.unlockedPets = sk.unlockedPets.filter(function (x, i, a) { return SKY_PETS.indexOf(x) !== -1 && a.indexOf(x) === i; });
+          if (d.sky.unlockedPets.indexOf('bunny') === -1) d.sky.unlockedPets.unshift('bunny');
+        }
+        d.sky.pet = d.sky.unlockedPets.indexOf(sk.pet) !== -1 ? sk.pet : 'bunny';
+        if (sk.petLevels && typeof sk.petLevels === 'object') {
+          SKY_PETS.forEach(function (k) {
+            if (typeof sk.petLevels[k] === 'number' && Number.isFinite(sk.petLevels[k])) d.sky.petLevels[k] = Math.max(1, Math.min(3, Math.floor(sk.petLevels[k])));
+          });
+        }
+        if (Array.isArray(sk.unlockedHats)) {
+          d.sky.unlockedHats = sk.unlockedHats.filter(function (x, i, a) { return SKY_HATS.indexOf(x) !== -1 && a.indexOf(x) === i; });
+          if (d.sky.unlockedHats.indexOf('redcap') === -1) d.sky.unlockedHats.unshift('redcap');
+        }
+        d.sky.hat = d.sky.unlockedHats.indexOf(sk.hat) !== -1 ? sk.hat : 'redcap';
+        if (Array.isArray(sk.unlockedTrails)) {
+          d.sky.unlockedTrails = sk.unlockedTrails.filter(function (x, i, a) { return SKY_TRAILS.indexOf(x) !== -1 && a.indexOf(x) === i; });
+          if (d.sky.unlockedTrails.indexOf('star') === -1) d.sky.unlockedTrails.unshift('star');
+        }
+        d.sky.trail = d.sky.unlockedTrails.indexOf(sk.trail) !== -1 ? sk.trail : 'star';
+        if (SKY_SCOPES.indexOf(sk.taskScope) !== -1) d.sky.taskScope = sk.taskScope;
+        d.sky.relaxMode = !!sk.relaxMode;
+        if (Array.isArray(sk.skyWrong)) d.sky.skyWrong = sk.skyWrong.slice(0, 20);
+        if (Array.isArray(sk.quests)) d.sky.quests = sk.quests.slice(0, 3);
+      }
+    }
     return d;
   }
 
@@ -246,9 +328,66 @@
     requireValid(p.version === 1);
     Object.keys(p).forEach(function (key) { requireValid(Object.prototype.hasOwnProperty.call(model, key)); });
     Object.keys(model).forEach(function (key) {
-      if (key === 'version') return;
+      if (key === 'version' || key === 'sky') return;
       requireValid(Array.isArray(model[key]) ? Array.isArray(p[key]) : record(p[key]));
     });
+    if (p.sky !== undefined) {
+      requireValid(record(p.sky));
+      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'relaxMode', 'skyWrong', 'quests'];
+      Object.keys(p.sky).forEach(function (k) { requireValid(skyAllowed.indexOf(k) !== -1); });
+      if (p.sky.rating !== undefined) requireValid(number(p.sky.rating) && p.sky.rating >= 100 && p.sky.rating <= 1000);
+      if (p.sky.tier !== undefined) requireValid(number(p.sky.tier) && p.sky.tier >= 1 && p.sky.tier <= 10);
+      if (p.sky.placementLeft !== undefined) requireValid(number(p.sky.placementLeft) && p.sky.placementLeft <= 5);
+      ['gems', 'bestIsland', 'bestStreak', 'totalFreed', 'crates'].forEach(function (k) {
+        if (p.sky[k] !== undefined) requireValid(number(p.sky[k]));
+      });
+      if (p.sky.pet !== undefined) requireValid(SKY_PETS.indexOf(p.sky.pet) !== -1);
+      if (p.sky.hat !== undefined) requireValid(SKY_HATS.indexOf(p.sky.hat) !== -1);
+      if (p.sky.trail !== undefined) requireValid(SKY_TRAILS.indexOf(p.sky.trail) !== -1);
+      if (p.sky.taskScope !== undefined) requireValid(SKY_SCOPES.indexOf(p.sky.taskScope) !== -1);
+      if (p.sky.relaxMode !== undefined) requireValid(typeof p.sky.relaxMode === 'boolean');
+      if (p.sky.unlockedPets !== undefined) {
+        requireValid(Array.isArray(p.sky.unlockedPets));
+        p.sky.unlockedPets.forEach(function (x) { requireValid(SKY_PETS.indexOf(x) !== -1); });
+      }
+      if (p.sky.unlockedHats !== undefined) {
+        requireValid(Array.isArray(p.sky.unlockedHats));
+        p.sky.unlockedHats.forEach(function (x) { requireValid(SKY_HATS.indexOf(x) !== -1); });
+      }
+      if (p.sky.unlockedTrails !== undefined) {
+        requireValid(Array.isArray(p.sky.unlockedTrails));
+        p.sky.unlockedTrails.forEach(function (x) { requireValid(SKY_TRAILS.indexOf(x) !== -1); });
+      }
+      if (p.sky.ratings !== undefined) {
+        requireValid(record(p.sky.ratings));
+        Object.keys(p.sky.ratings).forEach(function (k) { requireValid(SKY_DOMAINS.indexOf(k) !== -1 && number(p.sky.ratings[k]) && p.sky.ratings[k] >= 100 && p.sky.ratings[k] <= 1000); });
+      }
+      if (p.sky.tiers !== undefined) {
+        requireValid(record(p.sky.tiers));
+        Object.keys(p.sky.tiers).forEach(function (k) { requireValid(SKY_DOMAINS.indexOf(k) !== -1 && number(p.sky.tiers[k]) && p.sky.tiers[k] >= 1 && p.sky.tiers[k] <= 10); });
+      }
+      if (p.sky.placements !== undefined) {
+        requireValid(record(p.sky.placements));
+        Object.keys(p.sky.placements).forEach(function (k) { requireValid(SKY_DOMAINS.indexOf(k) !== -1 && number(p.sky.placements[k]) && p.sky.placements[k] <= 5); });
+      }
+      if (p.sky.petLevels !== undefined) {
+        requireValid(record(p.sky.petLevels));
+        Object.keys(p.sky.petLevels).forEach(function (k) { requireValid(SKY_PETS.indexOf(k) !== -1 && number(p.sky.petLevels[k]) && p.sky.petLevels[k] >= 1 && p.sky.petLevels[k] <= 3); });
+      }
+      if (p.sky.quests !== undefined && p.sky.quests !== null) {
+        var validQuestIds = ['q_freed', 'q_streak', 'q_soccer', 'q_bounty', 'q_gems', 'q_island'];
+        requireValid(Array.isArray(p.sky.quests) && p.sky.quests.length <= 3);
+        p.sky.quests.forEach(function (q) {
+          requireValid(record(q) && validQuestIds.indexOf(q.id) !== -1 && (q.progress === undefined || number(q.progress)));
+        });
+      }
+      if (p.sky.skyWrong !== undefined) {
+        requireValid(Array.isArray(p.sky.skyWrong) && p.sky.skyWrong.length <= 20);
+        p.sky.skyWrong.forEach(function (w) {
+          requireValid(record(w) && typeof w.expr === 'string' && w.expr.length <= 40 && number(w.answer));
+        });
+      }
+    }
     var statNumKeys = ['totalCorrect', 'totalWrong', 'firstSeenAt', 'lastSeenAt'];
     requireValid(record(p.stats));
     Object.keys(p.stats).forEach(function (key) {

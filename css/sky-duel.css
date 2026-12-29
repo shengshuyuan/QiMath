@@ -1,0 +1,117 @@
+/**
+ * [INPUT]: 读取 sky-ui 和 sky-duel 的对战阶段及倒计时。
+ * [OUTPUT]: 光球入口、护甲、反击窗口和答案键样式。
+ * [POS]: sky.css 后加载，仅在选中或进入对战时切换操作区。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.duel-pace, .duel-clock, .duel-feedback, .duel-answers,
+.select-duel .sky-pace-row, .select-duel .sky-key-tip,
+.is-duel .sky-bottom-controls, .is-duel .sky-streak-banner { display: none; }
+#sky-mode-row button[data-sky-mode="duel"] {
+  order: -1; grid-column: 1/-1; display: flex; justify-content: center; gap: 10px;
+  padding: 4px 8px; min-height: 46px; color: #6844bc; background: #f3efff;
+  border-color: #d3c4fc; font-weight: 900; font-size: 15px;
+}
+#sky-mode-row [data-sky-mode="duel"] span { font-size: 24px; }
+#sky-mode-row [data-sky-mode="duel"]::before {
+  content: 'NEW'; font-size: 10px; color: #fff; background: #e94166;
+  border-radius: 7px; padding: 2px 6px; order: 2; letter-spacing: .06em;
+}
+#sky-mode-row button[data-sky-mode="duel"].is-on {
+  color: white; background: linear-gradient(112deg,#475fe5,#803fd4); border-color: #5830b2;
+  box-shadow: 0 3px #432489, inset 0 2px #ffffff36;
+}
+.select-duel .duel-pace {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0;
+}
+.duel-pace small { grid-column: 1/-1; color: #495a7e; font-size: 13px; }
+.is-duel .sky-progress-pill { background: #211933ed; border: 2px solid #ffffff81; }
+.is-duel .sky-bean { background: linear-gradient(#ff967b,#f02d5a); width: 25px; height: 9px; }
+.is-duel .sky-bean.is-lit { background: #ffffff26; box-shadow: none; transform: none; }
+.is-duel .sky-bean.is-gift::after { display: none; }
+.is-duel .sky-bean.is-gift { background: #ff5473; clip-path:none; margin:0; }
+.is-duel .duel-clock {
+  display: grid; gap: 6px; align-self:center; width: min(250px,72%); color: white;
+  font-size: 14px; font-weight: 850; z-index: 9; pointer-events: none;
+  background: #192144db; padding: 6px 13px 10px; border-radius: 16px;
+  box-shadow: 0 3px 0 #17214644,inset 0 1px 1px #ffffff6b;
+}
+.duel-clock div { display: flex; justify-content: space-between; align-items: center; }
+.duel-clock b { color: #ffe779; font-variant-numeric: tabular-nums; }
+.duel-clock i { height: 8px; background: #050f29; border-radius: 9px; overflow: hidden; }
+.duel-clock i::before {
+  content: ''; display: block; height: 100%; transform: scaleX(var(--left,1)); transform-origin: left;
+  border-radius: inherit; background: linear-gradient(90deg,#ff7937,#ffe357); box-shadow: inset 0 2px #ffffff6e;
+}
+.duel-clock.urgent { background: #94193bf2; }
+.duel-clock.urgent i::before { background: #ffedf3; }
+.is-duel .sky-hud-bottom { bottom: 4%; gap: 13px; }
+.is-duel .sky-prompt-wrap { position: static; transform: none; width: min(390px,100%); margin: 0; }
+.is-duel .sky-prompt-expr { font-size: clamp(22px,4cqw,32px); line-height: 1.12; }
+.is-duel .sky-prompt-card { box-shadow: 0 6px #8046236e,0 8px 19px #0a193147; }
+.is-duel .duel-answers { display: grid; width: min(464px,100%); grid-template-columns: repeat(3,1fr); gap: 12px; }
+.duel-answers button {
+  --bright:#4ba9ff; --base:#1263e8; --edge:#113892;
+  min-height: 58px; padding: 5px 10px; position: relative; color: #fff; cursor: pointer;
+  font: 1000 clamp(24px,4cqw,32px)/1.14 system-ui; text-shadow: 0 2px #11204f59;
+  border-radius: 17px; border: 2px solid #ffffffc9;
+  background: linear-gradient(var(--bright),var(--base));
+  box-shadow: inset 0 3px #ffffff4a,0 5px var(--edge),0 10px 14px #111f3959;
+  transition: transform .13s,filter .13s; touch-action: manipulation;
+}
+.duel-answers button:nth-child(2) { --bright:#ac83ff; --base:#7141d6; --edge:#482d93; }
+.duel-answers button:nth-child(3) { --bright:#ffae40; --base:#eb6021; --edge:#a63f0d; }
+.duel-answers kbd { position:absolute; left:8px; top:8px; font:bold 12px system-ui; opacity:.85; }
+.duel-answers button:enabled:hover { transform: translateY(-3px); filter: brightness(1.11); }
+.duel-answers button:enabled:active { transform: translateY(4px); }
+.duel-answers button:disabled { filter: saturate(.5) brightness(.77); cursor: default; }
+.duel-answers button.right, .duel-answers button.wrong {
+  filter:none; background: #139e70; --edge:#09634b; transform:translateY(-5px) scale(1.04);
+}
+.duel-answers button.wrong { background:#e83850; --edge:#862039; }
+.is-duel .duel-feedback:not(:empty) {
+  display: block; position: absolute; z-index: 9; left: 50%; top: 25%;
+  pointer-events: none; translate: -50% 0; white-space: nowrap;
+  font: 1000 clamp(20px,3.3cqw,36px)/1.2 system-ui; color:#ffffb7;
+  text-shadow: 0 3px #233562,0 0 9px #231840; -webkit-text-stroke: 5px #233562;
+  paint-order: stroke fill; animation: duel-mark .28s cubic-bezier(.25,1.7,.6,1);
+}
+.is-duel .duel-feedback.danger { color:#ffefea; -webkit-text-stroke-color:#952548; }
+.is-duel.duel-hurt .sky-stage::after { animation:duel-hit .34s ease-out; }
+.is-duel.duel-hit .sky-stage::after { animation:duel-hit .34s ease-out; --flash:#71fff9a6; }
+@keyframes duel-mark { from { transform:scale(.45) rotate(-8deg); opacity:0; } }
+@keyframes duel-hit { from { box-shadow:inset 0 0 75px 20px var(--flash,#ff204da8); } }
+@media (max-width:680px) {
+  .is-duel .duel-feedback:not(:empty) { top:max(166px,31%); }
+  .duel-answers kbd { display:none; }
+  .is-duel .duel-answers { gap:8px; }
+  .duel-answers button { min-height:52px; padding-inline:3px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .duel-answers button { transition:none; }
+}
+
+.is-duel .sky-stage::after { content:''; position:absolute; inset:0; pointer-events:none; }
+.is-duel .sky-toast { top: 61%; }
+.is-duel .sky-progress-title { font-size:13px; }
+.is-duel .sky-hint-bar { max-width:100%; }
+.sky-overlay-lobby .sky-setup { padding-block: 13px; }
+.sky-overlay-lobby #sky-mode-row { margin-bottom: 11px; }
+.sky-overlay-lobby .sky-section-label { margin-bottom: 7px; }
+.sky-overlay-lobby .sky-pace-row, .select-duel .duel-pace { margin: 10px 0 12px; }
+.sky-overlay-lobby .sky-cover { height: 27%; }
+@media (max-width: 680px) {
+  .sky-overlay-lobby .sky-cover { height: 122px; }
+  .is-duel .duel-clock { font-size:13px; padding-block:5px 7px; }
+  .is-duel .sky-toast { top:57%; }
+}
+@media (max-height: 740px) {
+  .sky-overlay-lobby .sky-cover { height: 120px; min-height:110px; }
+}
+
+.is-duel .sky-prompt-expr.duel-long {
+  white-space: normal; font-size: clamp(16px,3.9vw,23px); overflow-wrap:anywhere;
+}
+.is-duel.duel-crossing :is(.duel-clock,.duel-answers,.duel-feedback,.sky-progress-pill) { display:none; }
+.is-duel.duel-crossing .sky-streak-banner:not([hidden]) { display:block; }
+.is-duel .sky-fb-player, .is-duel .sky-tag.is-fb-emoji { font-size: 44px; }

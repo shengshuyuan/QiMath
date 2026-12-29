@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# [INPUT]: 站点公开文件与静态资源目录。
+# [OUTPUT]: 校验临时发布目录。指定 --dry-run 时跳过上传。
+# [POS]: Cloudflare Pages 发布入口。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
 # 安全部署 Cloudflare Pages：只拷贝白名单公开运行时资源到临时目录并校验无内部/敏感文件后上传。
 # 用法：./tools/deploy-cloudflare.sh [--dry-run]
 set -euo pipefail
@@ -47,8 +51,9 @@ for dir in "${ALLOW_DIRS[@]}"; do
   cp -R "$ROOT/$dir" "$STAGE/$dir"
 done
 
-# 清理系统元数据文件，避免上传任何隐藏文件
+# 清理系统元数据与内部架构地图文件，避免上传任何隐藏或内部文档
 find "$STAGE" -name '.DS_Store' -delete
+find "$STAGE" \( -name 'GEMINI.md' -o -name 'AGENTS.md' \) -delete
 
 # 安全校验：禁止任何点文件、点目录及内部研发文件进入上传目录
 DOTFILES="$(find "$STAGE" -mindepth 1 -name '.*')"

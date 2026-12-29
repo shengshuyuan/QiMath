@@ -22,6 +22,7 @@
   }
 
   function normalize(route) {
+    if (route && route.page === 'sky') return { page: 'sky' };
     var c = course(route && route.course);
     if (!c) return { page: 'catalog' };
     var mode = ['learn', 'practice', 'wrong'].indexOf(route.mode) !== -1 ? route.mode : 'learn';
@@ -45,6 +46,7 @@
 
   function parse(hash) {
     var parts = String(hash || '').replace(/^#\/?/, '').split('/');
+    if (parts[0] === 'sky') return { page: 'sky' };
     if (parts[0] !== 'course') return { page: 'catalog' };
     var c = course(parts[1]);
     if (!c) return { page: 'catalog' };
@@ -59,6 +61,7 @@
 
   function hash(route) {
     var r = normalize(route);
+    if (r.page === 'sky') return '#/sky';
     if (r.page === 'catalog') return '#/catalog';
     if (r.game) return '#/course/' + r.course + '/' + (r.skill || r.view) + '/' + r.mode + '/' + r.game;
     return '#/course/' + r.course + '/' + (r.skill || r.view) + '/' + r.mode;

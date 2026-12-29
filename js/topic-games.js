@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取各专题题库的题干、图示和答案。
+ * [OUTPUT]: MT.topicGames 提供找错游戏入口与出题检查。
+ * [POS]: 按题干和图示去重，渲染三张卡片。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 /* ==============================================================
    专题课通用小游戏：找出算错的小捣蛋
    ----------------------------------------------------------------
@@ -108,7 +114,7 @@
       var skill = pick(model.skills);
       var q = model.generate(skill.id, range, randomSeed());
       if (!playable(q)) continue;
-      var key = (q.expression || q.prompt) + (q.visualHTML ? '#v' : '');
+      var key = JSON.stringify([q.expression || q.prompt, q.visualHTML || '']);
       if (seen[key]) continue;
       seen[key] = true;
       out.push(q);

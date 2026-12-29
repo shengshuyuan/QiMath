@@ -1,4 +1,10 @@
 #!/usr/bin/env node
+/**
+ * [INPUT]: 在模拟 DOM 中加载专题题库与 topic-games.js。
+ * [OUTPUT]: 断言找错游戏的回合、反馈、重开与图示去重。
+ * [POS]: 独立运行的专题游戏回归测试。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 // 通用找错游戏：每门专题课都能凑出 3 张文字卡、恰好 1 张答案错；点错不结束、点对进入下一轮、5 轮通关可重开。
 var assert = require('node:assert/strict');
@@ -90,14 +96,23 @@ var visualQ = MT.time.generate('clock', 20, 3);
 assert.ok(visualQ.visualHTML);
 var visualWork = new Element();
 // 用桩 generate 保证三张都是看图题，方便断言 DOM。
+var clockSeeds = [3, 3, 15, 27];
+var draw = 0;
 var clockModel = {
   title: '认识时间',
   skills: MT.time.skills,
-  generate: function (skill, range, seed) { return MT.time.generate('clock', range, seed); }
+  generate: function (skill, range) {
+    return MT.time.generate('clock', range, clockSeeds[draw++ % clockSeeds.length]);
+  }
 };
+delete byId['topic-impostor-cards'];
 MT.topicGames.start(visualWork, clockModel, 20, function () {});
-assert.ok(visualWork.innerHTML.includes('impostor-visual') || byId['topic-impostor-cards'].children.some(function (c) {
-  return c.innerHTML.indexOf('impostor-visual') !== -1;
-}), '看图题卡片应渲染 impostor-visual');
+assert.ok(byId['topic-impostor-cards'], '新一轮应生成独立的卡片容器');
+var clockCards = byId['topic-impostor-cards'].children;
+assert.equal(clockCards.length, 3);
+assert.equal(draw, 4, '相同钟面只抽取一次，不同钟面保留');
+clockCards.forEach(function (card) {
+  assert.ok(card.innerHTML.includes('impostor-visual'), '看图题卡片应渲染 impostor-visual');
+});
 
 console.log('check-topic-games: ok (6 courses + visual cards, 3 cards with one impostor, 5 rounds, replay, exit)');

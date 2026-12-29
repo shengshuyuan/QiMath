@@ -398,9 +398,15 @@
 
     dom.viewBubbles.hidden = (mode !== 'bubbles');
     dom.viewImpostor.hidden = (mode !== 'impostor');
+    if (dom.viewSky) dom.viewSky.hidden = (mode !== 'sky');
+    if (dom.btnReset) dom.btnReset.hidden = (mode === 'sky');
 
     var curOp = MT.op.current().id;
-    if (mode === 'bubbles') {
+    if (mode !== 'sky' && MT.sky) MT.sky.unmount();
+
+    if (mode === 'sky') {
+      if (MT.sky && dom.viewSky) MT.sky.mount(dom.viewSky, { scope: curOp, embedded: true });
+    } else if (mode === 'bubbles') {
       if (S.bubbles.currentOp !== curOp || !S.bubbles.items || !S.bubbles.items.length) {
         startBubbleRound(0);
       } else {
@@ -444,7 +450,9 @@
     S.impostor.cards = [];
     S.impostor.trapList = [];
     S.impostor.divTrapList = [];
-    if (S.submode === 'bubbles') startBubbleRound(0);
+    if (S.submode === 'sky') {
+      if (MT.sky && dom.viewSky) MT.sky.mount(dom.viewSky, { scope: curOp, embedded: true });
+    } else if (S.submode === 'bubbles') startBubbleRound(0);
     else startImpostorRound(0);
   }
 
@@ -455,6 +463,7 @@
       dom.btnReset = document.getElementById('btn-game-reset');
       dom.viewBubbles = document.getElementById('game-view-bubbles');
       dom.viewImpostor = document.getElementById('game-view-impostor');
+      dom.viewSky = document.getElementById('game-view-sky');
 
       dom.bubbleTargetPrefix = document.getElementById('bubble-target-prefix');
       dom.bubbleTargetNum = document.getElementById('bubble-target-num');
@@ -493,10 +502,15 @@
 
     pause: function () {
       clearTimer();
+      if (S.submode === 'sky' && MT.sky) MT.sky.unmount();
     },
 
     resume: function () {
       var curOp = MT.op.current().id;
+      if (S.submode === 'sky') {
+        if (MT.sky && dom.viewSky) MT.sky.mount(dom.viewSky, { scope: curOp, embedded: true });
+        return;
+      }
       if (S.submode === 'bubbles') {
         if (S.bubbles.currentOp !== curOp || !S.bubbles.items || !S.bubbles.items.length) {
           startBubbleRound(0);

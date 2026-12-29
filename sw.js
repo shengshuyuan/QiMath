@@ -1,4 +1,10 @@
-var CACHE_NAME = 'mt99-cache-v48';
+/**
+ * [INPUT]: 读取本站静态资源与音频请求。
+ * [OUTPUT]: 安装时重新校验预缓存资源。导航时校验入口。音频按需缓存。
+ * [POS]: 离线入口，版本号控制静态资源更新。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+var CACHE_NAME = 'mt99-cache-v69';
 var AUDIO_CACHE = 'mt99-audio-v1';
 var ASSETS = [
   './',
@@ -14,6 +20,10 @@ var ASSETS = [
   './css/topics.css',
   './css/money.css',
   './css/navigation.css',
+  './css/sky.css',
+  './css/sky-duel.css',
+  './css/sky.webp',
+  './css/sky-clouds.webp',
   './js/core.js',
   './js/ops.js',
   './js/mul.js',
@@ -21,6 +31,21 @@ var ASSETS = [
   './js/add.js',
   './js/sub.js',
   './js/storage.js',
+  './js/vendor/three.min.js',
+  './js/sky-adaptive.js',
+  './js/sky-dragon.js',
+  './js/sky-cast.js',
+  './js/sky-meshes.js',
+  './js/sky-landscape.js',
+  './js/sky-art.js',
+  './js/sky-motion.js',
+  './js/sky-renderer.js',
+  './js/sky-modes.js',
+  './js/sky-ui.js',
+  './js/sky-hud.js',
+  './js/sky-duel-art.js',
+  './js/sky-duel.js',
+  './js/sky-game.js',
   './js/voice-clips.js',
   './js/speech.js',
   './js/sound.js',
@@ -50,7 +75,10 @@ var ASSETS = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(ASSETS);
+      // 更新预缓存时校验服务器版本，避免继承上个版本的 HTTP 缓存。
+      return cache.addAll(ASSETS.map(function (url) {
+        return new Request(url, { cache: 'no-cache' });
+      }));
     }).then(function () {
       return self.skipWaiting();
     })
@@ -101,7 +129,7 @@ self.addEventListener('fetch', function (e) {
   if (isCodeAsset) {
     // Network-First for code assets so updates are immediate
     e.respondWith(
-      fetch(e.request).then(function (res) {
+      fetch(e.request, e.request.mode === 'navigate' ? { cache: 'no-cache' } : undefined).then(function (res) {
         if (res && res.status === 200 && res.type === 'basic' && url.indexOf(self.location.origin) === 0) {
           var clone = res.clone();
           caches.open(CACHE_NAME).then(function (cache) {
