@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 使用本地 THREE 的缓冲几何与实例绘制。
+ * [INPUT]: 使用 THREE、实例绘制和本地 CC0 草地、土路与岩壁纹理。
  * [OUTPUT]: MT.skyLandscape.build 创建浮岛群，返回可换色的草坪材质。
- * [POS]: 仅负责静态地貌与植被。sky-renderer 驱动相机和光照。
+ * [POS]: 路径随关卡切换，双击打开时使用程序纹理。sky-renderer 驱动相机和光照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+// CC0 纹理源见 https://github.com/a-better-life/wildblocks/blob/8bcd299e837c2d159eff400db7b9050f72bddc51/assets/CREDITS.md
+// assets/tex/w0 的 a、p、c 分别对应 sky-turf、sky-path、sky-cliff。
 (function (MT) {
   'use strict';
 
@@ -22,10 +24,10 @@
     return 9.45 + 0.39 * Math.sin(5*a) + 0.29 * Math.cos(8*a) + 0.16 * Math.sin(17*a) + 0.12 * Math.cos(32*a);
   }
 
-  function terrain(T, group, rand, turf) {
+  function terrain(T, group, rand, turf, cliff) {
     var n = 112;
     var surface = [0,0,0], uv = [0.5,0.5], faces = [];
-    var wall = [], colors = [], indices = [];
+    var wall = [], wallUV = [], colors = [], indices = [];
     var layers = [
       [1,0,0x417435],[1.01,-0.18,0x285633],[0.995,-0.52,0x193727],
       [0.965,-0.65,0x452e23],[1.01,-1.37,0x887258],[0.99,-1.67,0x533b31],
@@ -41,17 +43,25 @@
         var r = layer[0] + (j>2 ? (rand()-0.5)*0.063 : 0);
         var y = layer[1] + (j ? (Math.sin(a*9)*0.12+rand()*0.14-0.07)*Math.min(3,j*0.5) : 0);
         wall.push(x*r,y,z*r);
+        wallUV.push(i/n*8,y/6);
         var color = new T.Color(layer[2]).multiplyScalar(tint);
         colors.push(color.r,color.g,color.b);
         if (!j) return;
-        var u = i*layers.length+j, v = ((i+1)%n)*layers.length+j;
+        var u = i*layers.length+j, v = (i+1)*layers.length+j;
         indices.push(u-1,v-1,u,u,v-1,v);
       });
+    }
+    // 沿岩面弧长平铺。末端复制第一列，避免接缝处反向采样。
+    for (var row=0;row<layers.length;row++) {
+      wall.push.apply(wall,wall.slice(row*3,row*3+3));
+      colors.push.apply(colors,colors.slice(row*3,row*3+3));
+      wallUV.push(8,wallUV[row*2+1]);
     }
     function mesh(vertices, triangles, key, values, size, material) {
       var g = new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
       g.setAttribute(key,new T.Float32BufferAttribute(values,size));
+      if (vertices===wall) g.setAttribute('uv',new T.Float32BufferAttribute(wallUV,2));
       g.setIndex(triangles);
       g.computeVertexNormals();
       var obj = new T.Mesh(g,material);
@@ -59,7 +69,7 @@
       group.add(obj);
     }
     mesh(surface,faces,'uv',uv,2,turf);
-    mesh(wall,indices,'color',colors,3,new T.MeshStandardMaterial({vertexColors:true,flatShading:true}));
+    mesh(wall,indices,'color',colors,3,cliff);
   }
 
   // 多尺度明暗、泥土和树荫共同写入一张地表纹理。
@@ -91,6 +101,21 @@
     return tex;
   }
 
+  // 用中脊和下垂叶尖塑造剪影。顶点色从暗叶根过渡到浅叶尖。
+  function leafBlade(T) {
+    var g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute([
+      0,0,-1, -0.91,0,-0.33, 0,0.79,-0.23, 0.91,0,-0.33,
+      -0.68,-0.07,0.52, 0,0.38,0.52, 0.68,-0.07,0.52, 0,-0.9,1.16
+    ],3));
+    g.setIndex([0,1,2, 0,2,3, 1,4,5, 1,5,2, 2,5,6, 2,6,3, 4,7,5, 5,7,6]);
+    var colors=[];
+    [0.47,0.8,0.87,0.78,0.98,1.07,0.91,1.16].forEach(function(c){colors.push(c,c,c);});
+    g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    g.computeVertexNormals();
+    return g;
+  }
+
   // 同类草叶、花瓣、岩石共用几何体。每一类只提交一次绘制。
   function foliage(T,group,rand,far) {
     var batches = {leaf:[], bush:[], wood:[], grass:[], petal:[], rock:[]};
@@ -108,15 +133,15 @@
       obj.scale.set(r,dir.length(),r);
       obj.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize());
       obj.updateMatrix();
-      batches.wood.push([obj.matrix.clone(),new T.Color(0x825133)]);
+      batches.wood.push([obj.matrix.clone(),new T.Color(0xa76b3d)]);
     }
     function crown(x,y,z,s) {
       add('bush',0x205526,x,y,z,s,0.62*s,s,0,rand()*TAU);
-      for (var j=0;j<(far?22:75);j++) {
+      for (var j=0;j<(far?17:104);j++) {
         var a=rand()*TAU, v=rand()*1.8-0.65, r=Math.cos(v)*s;
-        var tint = v>0.57 ? [0x65ab28,0x90bf30,0x53a633] : [0x167738,0x358e28,0x125b39];
+        var tint = v>0.57 ? [0x679c2b,0x91ba2b,0x5cad32] : [0x27843d,0x568d30,0x196532];
         add('leaf',tint[j%3],x+r*Math.sin(a),y+Math.sin(v)*s*0.62,z+r*Math.cos(a),
-          s*0.18,s*0.095,s*(0.31+rand()*0.22),0.56-v*0.45,a,rand()-0.5);
+          s*0.146,s*0.058,s*(0.26+rand()*0.22),0.55-v*0.45,a,(rand()-0.5)*1.5);
       }
     }
     trees.forEach(function (point,index) {
@@ -144,8 +169,8 @@
       var a=rand()*TAU, r=Math.sqrt(rand())*(radius(a)-0.04);
       var x=r*Math.cos(a),z=r*Math.sin(a);
       if (Math.abs(x-Math.sin(z*0.83)*0.26)<1.32 && Math.abs(z)<7.8) continue;
-      var h=(0.075+rand()*0.16)*(r>7?1.8:0.75);
-      add('grass',[0x558829,0x96bf39,0x448529,0x699928][i%4],x,h*0.36,z,0.022+h*0.13,h,0.036,rand()-0.5,rand()*TAU,rand()-0.5);
+      var h=(0.085+rand()*0.18)*(r>6.5?1.65:0.84);
+      add('grass',[0x64992c,0x93ba36,0x589533,0x74a830][i%4],x,h*0.36,z,0.022+h*0.13,h,0.036,rand()-0.5,rand()*TAU,rand()-0.5);
     }
     for (var b=0;b<90;b++) {
       var angle=b*TAU/90, dist=radius(angle)-rand()*0.9;
@@ -174,8 +199,9 @@
       if (!items.length) return;
       var geo = key==='wood' ? new T.CylinderGeometry(0.63,1,1,7) :
         key==='grass' ? new T.ConeGeometry(1,1,3) :
-        key==='leaf' ? new T.OctahedronGeometry(1) : new T.IcosahedronGeometry(1,0);
-      var mesh=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),items.length);
+        key==='leaf' ? leafBlade(T) : new T.IcosahedronGeometry(1,0);
+      var mat=key==='leaf' ? new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}) : new T.MeshLambertMaterial();
+      var mesh=new T.InstancedMesh(geo,mat,items.length);
       items.forEach(function (it,i) { mesh.setMatrixAt(i,it[0]);mesh.setColorAt(i,it[1]); });
       mesh.castShadow=!far && ['wood','bush','rock'].indexOf(key)>=0;
       mesh.receiveShadow=!far;
@@ -184,19 +210,70 @@
     });
   }
 
+  // 野外材质保留原程序地表的树荫与边缘衰减，根据绿蓝两通道的比例还原道路权重。
+  function dress(T,turf,cliff) {
+    if (location.protocol==='file:') return;
+    var loader=new T.TextureLoader(), alive=true, path={value:0};
+    var tiles=[];
+    function tile(name,ready) {
+      var texture=loader.load('css/sky-'+name+'.webp',function (map) {
+        if (!alive) return;
+        map.wrapS=map.wrapT=T.RepeatWrapping;
+        map.anisotropy=4;
+        ready(map);
+      });
+      tiles.push(texture);
+    }
+    turf.userData.path=path;
+    turf.addEventListener('dispose',function () {
+      alive=false;
+      tiles.forEach(function (tile) {tile.dispose();});
+    });
+    tile('cliff',function (map) {
+      cliff.map=map;
+      cliff.color.setRGB(1.42,1.9,2.35);
+      cliff.needsUpdate=true;
+    });
+    var cover, soil;
+    function layer() {
+      if (!cover || !soil) return;
+      turf.onBeforeCompile=function(shader) {
+        shader.uniforms.grassTile={value:cover};
+        shader.uniforms.soilTile={value:soil};
+        shader.uniforms.pathMix=path;
+        shader.fragmentShader='uniform sampler2D grassTile, soilTile; uniform float pathMix;\n'+
+          shader.fragmentShader.replace('#include <map_fragment>', [
+            'vec4 tint = texture2D(map,vUv);',
+            'float road = clamp((163.0*tint.b - 67.0*tint.g) / max(0.01,42.0*tint.b + 21.0*tint.g),0.,1.);',
+            'float lighting = tint.g / (0.64 - road * 0.165);',
+            'vec3 turfColor = texture2D(grassTile, vUv * 3.1).rgb;',
+            'vec3 pathColor = texture2D(soilTile, vUv * 3.6).rgb * vec3(1.65,0.82,0.72);',
+            'float edge = smoothstep(0.13,0.54, length(vUv - 0.5));',
+            'turfColor *= mix(vec3(0.99,0.96,0.9),vec3(0.36,0.77,1.27),edge);',
+            'diffuseColor.rgb *= mix(turfColor,pathColor,road*pathMix)*lighting;'
+          ].join('\n'));
+      };
+      turf.needsUpdate=true;
+    }
+    tile('turf',function (map) { cover=map;layer(); });
+    tile('path',function (map) { soil=map;layer(); });
+  }
+
   function build(scene,world) {
     var T=window.THREE,rand=randomSource();
     var turf=new T.MeshStandardMaterial({map:meadow(T,rand),roughness:1});
     var remote=new T.MeshStandardMaterial({map:meadow(T,rand,true),roughness:1,color:0x74c9e2});
+    var cliff=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1});
+    dress(T,turf,cliff);
     function create(far) {
       var g=new T.Group();
-      terrain(T,g,rand,far?remote:turf);
+      terrain(T,g,rand,far?remote:turf,cliff);
       foliage(T,g,rand,far);
       return g;
     }
     world.add(create(false));
     var distant=create(true);
-    [[-20,-3,-14,0.54],[19.5,-5,-12,0.58],[1,-1.9,-24,0.76],[-18,-9,1,0.34],[19,-9,0,0.48]].forEach(function (p,i) {
+    [[-19,-4,-12,0.55],[19.5,-5,-12,0.58],[0,-1.2,-22,0.78],[-18,-9,1,0.34],[19,-9,0,0.48]].forEach(function (p,i) {
       var g=i?distant.clone():distant;
       g.position.set(p[0],p[1],p[2]);
       g.scale.setScalar(p[3]);

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取小龙关节、怪物的 Blender 关节、玩家速度、命中时间、THREE 几何体与 MT.sound。
- * [OUTPUT]: MT.skyMotion 提供小龙姿态与装备、怪物蓄力与受击、攻击弧光和过门声画时序。
+ * [INPUT]: 读取探险家与小龙的关节、怪物的 Blender 关节、玩家速度、命中时间、THREE 几何体与 MT.sound。
+ * [OUTPUT]: MT.skyMotion 提供角色姿态与装备、怪物咬合、蓄力与受击、攻击弧光和过门声画时序。
  * [POS]: 渲染器驱动关节。仅过岛期间由状态机调用过门轨迹。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -165,11 +165,20 @@
     d.armR.rotation.x = 0.64*stride + 1.39*punch + 0.52*drive - 0.42*kick;
     var lift = Math.max(cheer*1.88, win*2.25, air*0.72) + 0.35*compress;
     d.armL.rotation.z = -(d.armR.rotation.z = lift);
-    var flap = quiet ? 0 : Math.sin(now*4)*0.1+air*Math.sin(now*14)*0.42;
-    d.wings[0].rotation.z = -(d.wings[1].rotation.z = -0.35*air-0.24*cheer+flap);
-    d.wings[0].rotation.x = d.wings[1].rotation.x = -0.3+flap+0.55*launch;
-    d.tail.rotation.y = 0.33+breath*0.19+run*Math.sin(r.step-0.7)*0.34-0.45*punch;
-    d.tail.rotation.x = 0.25*launch-0.25*reach-0.29*compress;
+    if (d.explorer) {
+      d.head.rotation.x -= (r.greeting ? 0.19 : 0.055)+run*0.025;
+      d.armR.rotation.z += 0.11+0.18*run;
+      d.armL.rotation.z -= 0.11+0.18*run;
+      d.armR.rotation.x += 0.42*punch - 0.1*reach;
+      d.legR.rotation.x += 0.18*kick;
+      d.body.rotation.y += 0.055*stride;
+    } else {
+      var flap = quiet ? 0 : Math.sin(now*4)*0.1+air*Math.sin(now*14)*0.42;
+      d.wings[0].rotation.z = -(d.wings[1].rotation.z = -0.35*air-0.24*cheer+flap);
+      d.wings[0].rotation.x = d.wings[1].rotation.x = -0.3+flap+0.55*launch;
+      d.tail.rotation.y = 0.33+breath*0.19+run*Math.sin(r.step-0.7)*0.34-0.45*punch;
+      d.tail.rotation.x = 0.25*launch-0.25*reach-0.29*compress;
+    }
     d.scarf.rotation.x = -0.41*run-0.72*drive+0.18*breath+0.28*reach;
     d.scarf.rotation.y = stride*0.17-punch*0.38;
     var blink = quiet ? 0 : pulse(now%3.1-0.84,0.062,0.15);
@@ -194,7 +203,9 @@
     var mesh = cr.mesh, rig = mesh.userData.face;
     var t = state.time, boss = rig.boss, phase = t*3.5+index*2.4;
     var hit = state.solvedAnim;
-    var age = hit ? hit.t : -1;
+    var flight = hit && hit.flight || 0;
+    var age = hit ? (hit.t-flight)*(flight ? 1.95 : 1) : -1;
+    if (age<0) hit=null;
     var caster = !index && !(state.shock.bonus && state.shock.rewarded);
     var charge = caster && !hit && !state.shock.active ? smooth(1-state.shock.cooldown/0.62) : 0;
     var slam = caster && !hit && state.shock.active ? 1-smooth((state.shock.radius-0.8)/1.65) : 0;
@@ -209,7 +220,7 @@
     var step = quiet || hit ? 0 : Math.sin(phase);
     var lift = !quiet && !hit ? Math.abs(step)*(boss ? 0.15 : 0.23) : 0;
     var squash = quiet ? 0 : 0.24*reaction + 0.17*charge - 0.14*slam - 0.19*pulse(age-0.05,0.14,0.35);
-    var size = (boss ? 1.58 : index ? 1 : 1.25)*(1-vanish);
+    var size = (boss ? 1.58 : index ? 1.08 : 1.39)*(1-vanish);
     mesh.visible = vanish < 1;
     mesh.scale.set(size*(1+squash*0.64),size*(1-squash),size*(1+squash*0.48));
     mesh.position.set(cr.pos.x+direction*retreat*1.35,(boss ? 1.12 : 0)+lift+retreat*1.75,cr.pos.z-retreat*1.35);
@@ -223,9 +234,21 @@
     mesh.rotation.x = quiet ? 0 : charge*0.2 - slam*0.18 - retreat*0.9;
     var blink = quiet || hit || charge ? 0 : pulse((t+index*1.35)%3.7-2.5,0.068,0.16);
     rig.mouth.scale.y = 1 + (quiet ? 0 : 0.48*slam+0.38*reaction+0.08*step-0.28*charge);
-    rig.mouth.position.y = 0.67 - (rig.mouth.scale.y-1)*0.09;
+    // 嘴跟着飞来的方块张开，在接触帧收拢。下颌绕后缘旋转。
+    var gape = quiet ? 0 : flight && !index && age<0 ? smooth(1+age/(flight*1.95)) :
+      Math.max(0,0.75*slam+0.14*step+0.36*charge-0.15*reaction);
+    if (rig.jaw) {
+      rig.jaw.rotation.x = 0.32*gape;
+      rig.jaw.position.y = 0.391+0.044*reaction-0.052*gape;
+      rig.mouth.scale.y = 1+0.95*gape;
+    }
+    rig.mouth.position.y = 0.67 - (rig.mouth.scale.y-1)*(rig.jaw ? 0.145 : 0.09);
     for (var i = 0; i < rig.sides.length; i++) {
       var side = rig.sides[i], sign = side.sign;
+      if (side.brow) {
+        side.brow.rotation.z = sign*(0.18+0.23*charge-0.25*gape);
+        side.brow.position.y = 1.46+0.074*gape-0.11*reaction;
+      }
       side.fin.rotation.z = quiet ? 0 : sign*(0.28*Math.sin(t*8.4)+charge*0.56-reaction*0.57);
       side.lid.scale.y = quiet ? 1 : 1-0.92*Math.max(blink,reaction);
       side.pupil.position.x = quiet ? 0 : look*0.048;

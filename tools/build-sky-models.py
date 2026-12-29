@@ -1,5 +1,5 @@
 # [INPUT]: Blender 5 后台运行。-- 后传工作文件输出目录。
-# [OUTPUT]: 生成可编辑的 SkyCast.blend、样片和 js/sky-cast.js。
+# [OUTPUT]: 生成带下颌关节的 SkyCast.blend、样片和 js/sky-cast.js。
 # [POS]: 构建期按关节合并网格。游戏使用 sky-meshes 的定点解码器。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import base64
@@ -102,6 +102,21 @@ oval('ff6786', (0,-.072,.05), (.162,.08,.029))
 for s in [-1,1]:
     sweep(cream, [(s*.166,.15,.046,.052),(s*.163,.078,.073,.045),
                   (s*.147,.018,.08,.009)])
+# 紫角兽的咬合线。口腔、下牙和下巴分别随颌骨开合。
+part('bite')
+oval('391439', (0,.01,-.048), (.728,.158,.115),power=.47,n=24)
+oval('fe6786', (0,-.062,.063), (.27,.054,.024),power=.75,n=16)
+part('jaw')
+oval('ab6bff',(0,0,.245),(.819,.232,.489),power=.55,n=28)
+oval('d997ff',(0,-.052,.646),(.55,.138,.097),power=.62,n=20)
+for s in [-1,1]:
+    for i in range(2):
+        oval(cream,(s*(.296+i*.274),.209,.652-i*.052),(.083,.088+i*.033,.084),-.09*s,power=.61)
+part('brow')
+oval('542888',(0,0,0),(.26,.057,.075),power=.6,n=16)
+part('blockEye')
+oval('582776',(0,0,-.01),(.267,.264,.13),power=.57,n=20)
+oval('ffffec',(0,0,.019),(.243,.238,.139),power=.58,n=20)
 part('pinion')
 for i, col in enumerate(['fff4fc','d9c2ff','a88cf6']):
     sweep(col, [(0,0,0,.09),(.28,.18-i*.13,0,.125-i*.01),
@@ -123,10 +138,22 @@ palette = {
 for key, (skin, shade, accent) in palette.items():
     king, mint = key=='king', key=='mint'
     part(key)
-    oval(skin, (0,.86,0), (.844,.721,.667), power=.62 if not mint else .85, n=24)
-    oval(accent, (0,.402,.548), (.46,.224,.103), n=16)
+    if key=='plum':
+        oval(skin,(0,1.173,-.005),(.897,.454,.697),power=.47,n=32)
+        oval(shade,(0,.709,-.232),(.821,.53,.454),power=.54,n=24)
+        for s in [-1,1]:
+            for i in range(3):
+                x=.103+i*.219
+                oval('fff7df',(x*s,.739,.655-i*.021),(.088,.094+i*.017,.089),-.055*s,power=.56)
+            oval('622eaa',(s*.091,.884,.694),(.044,.032,.016),.13*s)
+    else:
+        oval(skin, (0,.86,0), (.844,.721,.667), power=.62 if not mint else .85, n=24)
+        oval(accent, (0,.402,.548), (.46,.224,.103), n=16)
     for s in [-1,1]:
-        oval('ff8791', (s*.565,.827,.567), (.119,.068,.058), s*.19)
+        if key=='plum':
+            oval('ff9bad', (s*.655,.934,.602), (.104,.043,.058), s*.17)
+        else:
+            oval('ff8791', (s*.565,.827,.567), (.119,.068,.058), s*.19)
         for i in range(2):
             oval(accent, (s*(.61+i*.077),1.286-i*.102,.42), (.054-i*.012,)*3, n=8)
         if mint:
@@ -158,9 +185,13 @@ for key, (skin, shade, accent) in palette.items():
             oval(accent if i==0 else skin,(i*.135,1.565,-.01),(.114,.224-abs(i)*.06,.135),-.36-i*.36)
     part(key+'Arm')
     oval(shade,(0,-.065,0),(.193,.271,.204))
-    oval(skin,(0,-.137,.061),(.212,.201,.21))
+    if key=='plum':
+        oval(skin,(0,-.151,.05),(.159,.341,.176),power=.79)
+        oval('ac6bff',(0,-.361,.117),(.18,.154,.186))
+    else:
+        oval(skin,(0,-.137,.061),(.212,.201,.21))
     for j in [-1,0,1]:
-        oval(cream,(j*.1,-.248,.208-abs(j)*.035),(.044,.066,.054),.25*j,n=8)
+        oval(cream,(j*.1,-.468 if key=='plum' else -.248,.208-abs(j)*.035),(.044,.066,.054),.25*j,n=8)
     if king:
         oval(gold,(0,.107,0),(.302,.162,.299),power=.7)
         oval(honey,(0,.025,0),(.306,.035,.303))
@@ -272,7 +303,7 @@ for name,(vs,fs,cs) in parts.items():
 target = Path(__file__).resolve().parents[1]/'js/sky-cast.js'
 target.write_text("""/**
  * [INPUT]: tools/build-sky-models.py 使用 Blender 生成。勿手改。
- * [OUTPUT]: MT.skyCastParts 提供怪物关节与关卡道具网格。
+ * [OUTPUT]: MT.skyCastParts 提供怪物面部、下颌、四肢与关卡道具网格。
  * [POS]: sky-meshes.js 负责解码，sky-art.js 组装道具。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -295,12 +326,20 @@ for i,key in enumerate(palette):
     group = collection(key)
     origin = (i-1.5)*2.99
     place(key,0,0,0)
-    place('grin',0,.67,.672)
+    block = key=='plum'
+    if block:
+        place('jaw',0,.391,0)
+        place('bite',0,.67,.645)
+    else:
+        place('grin',0,.67,.672)
     for s in [-1,1]:
         x = s*.303
-        place('lid',x,1.059,.638)
-        place('irisGloss',x,1.059,.752)
-        place('sparkGloss',x+.05,1.126,.827)
+        y = 1.191 if block else 1.059
+        if block:
+            place('brow',x,1.46,.782,1,s*.235)
+        place('blockEye' if block else 'lid',x,y,.638)
+        place('irisGloss',x,y,.762)
+        place('sparkGloss',x+.05,y+.067,.837)
         place(key+'Foot',s*.386,.14,.17)
         place(key+'Arm',s*(.937 if key=='king' else .811),.73,.135,s,s*.39)
         place({'king':'mantle','mint':'leaf'}.get(key,'pinion'),s*.633,1,-.124,s)

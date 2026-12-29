@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 THREE、MT.skyDuelArt、MT.skyMotion、MT.skyArt、MT.skyLandscape、MT.skyMeshes 和游戏状态。
- * [OUTPUT]: 提供 MT.skyRenderer 场景、开场迎宾、萌怪分型与投影、命中镜头、过门光效和目标定位。
+ * [OUTPUT]: 提供 MT.skyRenderer 场景、角色切换、开场迎宾、萌怪分型与投影、命中镜头、过门光效和目标定位。
  * [POS]: 连接游戏循环和 WebGL。不可用时启用简化视图。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@
     { name: '晴空云海', skyTop: '#389BFF', skyBot: '#C4E6FF', fog: 0xbfe2ff, sun: 0xfff5d4, turf: 0xf1ffde },
     { name: '翡翠晨曦', skyTop: '#24B0D6', skyBot: '#C5F5ED', fog: 0xbff0e6, sun: 0xfff7df, turf: 0x85ebfa },
     { name: '琥珀晚霞', skyTop: '#F96B48', skyBot: '#FFD4A0', fog: 0xffca96, sun: 0xffcc80, turf: 0xffd6ae },
-    { name: '极光星夜', skyTop: '#243280', skyBot: '#6C5CE7', fog: 0x4c4aa6, sun: 0xdcd7ff, turf: 0x7cb4ed }
+    { name: '极光星夜', skyTop: '#243280', skyBot: '#6C5CE7', fog: 0x4c4aa6, sun: 0xdcd7ff, turf: 0xa2cfee }
   ];
 
   function probeWebGL() {
@@ -77,14 +77,14 @@
 
     var aspect = this.width / this.height;
     this.camera = new T.PerspectiveCamera(aspect < 1 ? 56 : 42, aspect, 0.5, 160);
-    this.camera.position.set(0, aspect < 1 ? 14.8 : 16.4, 19.5);
+    this.camera.position.set(0, aspect < 1 ? 14.8 : 15.4, 19.5);
 
     // 浓郁通透阳光布光：主光强投影 + 适度冷蓝暗部 + 清脆高光
-    this.hemiLight = new T.HemisphereLight(0xc4e2ff, 0xe2bdd7, 0.56);
+    this.hemiLight = new T.HemisphereLight(0xc4e2ff, 0xffebcf, 0.72);
     scene.add(this.hemiLight);
 
     this.sunLight = new T.DirectionalLight(0xfff1cc, 0.71);
-    this.sunLight.position.set(-14, 20, 4);
+    this.sunLight.position.set(-13, 24, 7);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.width = 1024;
     this.sunLight.shadow.mapSize.height = 1024;
@@ -99,7 +99,7 @@
     this.sunLight.shadow.normalBias = 0.024;
     scene.add(this.sunLight);
 
-    var rimLight = new T.DirectionalLight(0xffefdc, 0.28);
+    var rimLight = new T.DirectionalLight(0xfff6de, 0.30);
     rimLight.position.set(10, 8, -14);
     scene.add(rimLight);
 
@@ -129,7 +129,7 @@
 
     this._buildFairy();
     this._buildShockwaveRing();
-    this.setCosmetics(this._initCosmetics.hat, this._initCosmetics.pet, this._initCosmetics.petLevel);
+    this.setCosmetics(this._initCosmetics.hat, this._initCosmetics.pet, this._initCosmetics.petLevel, null, this._initCosmetics.avatar);
     this.setTheme(0);
   };
 
@@ -281,16 +281,17 @@
   /* ==============================================================
      外部 API：主题、换装、实体生成、粒子、标签投影
      ============================================================== */
-  SkyRenderer.prototype.setTheme = function (idx) {
+  SkyRenderer.prototype.setTheme = function (idx,mode) {
     this.themeIdx = idx % THEMES.length;
     var th = THEMES[this.themeIdx];
     this.container.style.setProperty('--sky-top', th.skyTop);
     this.container.style.setProperty('--sky-bottom', th.skyBot);
-    this.container.style.setProperty('--sky-tint', [0.12,0.21,0.32,0.64][this.themeIdx]);
+    this.container.style.setProperty('--sky-tint', [0.05,0.12,0.22,0.44][this.themeIdx]);
     if (!this.webgl) return;
+    if (this.grassMat.userData.path) this.grassMat.userData.path.value = mode==='soccer' ? 0.9 : 0;
     this.scene.fog.color.setHex(th.fog);
     this.sunLight.color.setHex(th.sun);
-    this.sunLight.intensity = [0.71,0.68,0.81,0.45][this.themeIdx];
+    this.sunLight.intensity = [0.88,0.82,0.84,0.67][this.themeIdx];
     this.hemiLight.color.setHex([0xc4e2ff,0xc9fff9,0xffd5ce,0x92a9ff][this.themeIdx]);
     this.grassMat.color.setHex(th.turf);
     this.fieldColor = th.turf;
@@ -301,14 +302,14 @@
     this._trailAcc = 0;
   };
 
-  SkyRenderer.prototype.setCosmetics = function (hatId, petId, petLevel, trailId) {
+  SkyRenderer.prototype.setCosmetics = function (hatId, petId, petLevel, trailId, avatar) {
     this.setTrail(trailId);
     if (!this.webgl) return;
     if (this.player) {
       this.worldGroup.remove(this.player);
       MT.skyMeshes.disposeObject3D(this.player, this._sharedPool);
     }
-    var pObj = MT.skyMeshes.makePlayer(hatId);
+    var pObj = MT.skyMeshes.makePlayer(hatId,avatar);
     this.player = pObj.root;
     this.dragon = pObj;
     this.landedAt = this.kickedAt = this.jumpAt = -2;
@@ -397,7 +398,7 @@
       this.modeGroup.add(mesh);
     }
     var tag = this.addLabel(id, String(value), 'is-goal is-clickable is-goal-' + (colorIdx % 3), pos, 2.95, id);
-    return { id: id, pos: pos, mesh: mesh, tag: tag, value: value };
+    return { id:id, pos:pos, mesh:mesh, tag:tag, value:value };
   };
 
   SkyRenderer.prototype.spawnSoccerBall = function (x, z) {
@@ -425,18 +426,32 @@
       } else if (kind === 'totem') {
         g = MT.skyArt.pad(hex);
         pos.y = 0.25;
+      } else if (id.indexOf('cry_')===0) {
+        g = MT.skyArt.block(colorIdx,String(value).length);
+        pos.y=1.08;
+        var ring=new window.THREE.Mesh(new window.THREE.RingGeometry(0.91,1.075,48),
+          new window.THREE.MeshBasicMaterial({color:[0xffce46,0x62ffac,0x66caff][colorIdx%3],transparent:true,opacity:0.91}));
+        ring.rotation.x=-Math.PI/2;
+        ring.position.set(x,0.049,z);
+        this.modeGroup.add(ring);
       } else {
         g = MT.skyArt.crystal(hex);
         pos.y = 1.05;
       }
-      var shadow = this._groundShadow(this.modeGroup, kind === 'crystal' ? 1.7 : 2.8);
+      var shadow = this._groundShadow(this.modeGroup, kind === 'crystal' && !ring ? 1.7 : 2.8);
       shadow.position.set(x,0.025,z);
       g.position.set(x, pos.y, z);
       this.modeGroup.add(g);
       mesh = g;
     }
     var tag = this.addLabel(id, String(value), 'is-choice is-clickable is-goal-' + (colorIdx % 3), pos, kind === 'totem' ? 1.54 : kind === 'crate' ? 2.12 : 1.68, id);
-    return { id: id, pos: pos, mesh: mesh, tag: tag, value: value };
+    if (ring) {
+      tag.el.classList.add('is-block');
+      tag.el.dataset.digits=String(value).length;
+      tag.worldPos=g.position;
+      tag.yOffset=-0.13;
+    }
+    return { id:id, pos:pos, mesh:mesh, tag:tag, value:value, ring:ring };
   };
 
   // 支持地面与空中跳跃蓝宝石（空中宝石 y = 2.0，赋予跳跃键采集乐趣）
@@ -511,7 +526,7 @@
       if (open) this.setShockwave(0, false);
     }
     if (!open && this.fade && this.webgl) {
-      this.camera.position.z = (this.width < this.height ? 19.2 : 20.2) + 0.94;
+      this.camera.position.z = (this.width < this.height ? 19.2 : 20.65) + 0.94;
       this.petPos.x = 1.05; this.petPos.z = 5.8;
       this.fairyPos.x = -1.94; this.fairyPos.z = 3.65;
       this.gateOpen = 0;
@@ -686,18 +701,18 @@
       this.container.parentNode.style.setProperty('--sky-crossing',this.fade);
     }
     var portrait = this.width < this.height;
-    var baseZ = portrait ? 19.2 : 20.2;
+    var baseZ = portrait ? 19.2 : 20.65;
     var focusX = reduceMotion ? 0 : playerState.x;
     var focusZ = reduceMotion ? 0 : playerState.z;
-    this.camera.position.x += (focusX * 0.26 - this.camera.position.x) * Math.min(1, dt * 5);
-    this.camera.position.y = (portrait ? 14.8 : 16.4) + sy - crossing*1.7;
+    this.camera.position.x += (focusX * 0.37 - this.camera.position.x) * Math.min(1, dt * 5);
+    this.camera.position.y = (portrait ? 14.8 : 15.4) + sy - crossing*1.7;
     this.camera.position.z += (baseZ + focusZ * 0.22 - crossing*4.2 - this.camera.position.z) * Math.min(1, dt * 5);
     var zoom = 1 + 0.042*push*push;
     if (this.camera.zoom !== zoom) {
       this.camera.zoom = zoom;
       this.camera.updateProjectionMatrix();
     }
-    this.camera.lookAt(focusX * 0.18, 0.4, focusZ * 0.12 - crossing*6.4 - (portrait ? 1.2 : -0.4));
+    this.camera.lookAt(focusX * 0.23, 0.4, focusZ * 0.19 - crossing*6.4 - (portrait ? 1.2 : -0.4));
 
     this.pet.visible = this.fairy.visible = !this.duelView;
     if (this.duelView) {

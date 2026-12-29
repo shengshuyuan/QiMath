@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 读取 sky-ui.js 的节点、答题回调、游戏状态和 MT.skyAdaptive 等级。
  * [OUTPUT]: MT.skyHUD.create 返回当前视图的节点与反馈方法。
- * [POS]: 同步题卡、数字盘、跳跃提示、目标和半程装备选择。判题和计时由 sky-game.js 驱动。
+ * [POS]: 同步大厅角色、任务、题卡、数字盘、跳跃提示、目标和半程装备选择。判题和计时由 sky-game.js 驱动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
@@ -258,7 +258,7 @@
       dom.modal.hidden = false;
       var panel = dom.modalBody;
       panel.innerHTML = '<section class="sky-supply" role="dialog" aria-modal="true" aria-labelledby="sky-gift-title">' +
-        '<small>第 ' + S.islandNum + ' 岛　✦　已过半程</small><h3 id="sky-gift-title">给小龙选一件装备</h3>' +
+        '<small>第 ' + S.islandNum + ' 岛　✦　已过半程</small><h3 id="sky-gift-title">选一件冒险装备</h3>' +
         '<div class="sky-gifts">' +
         '<button type="button" data-gift="shield"><svg viewBox="0 0 88 88" aria-hidden="true">' +
         '<path fill="#147bb8" stroke="#164476" stroke-width="4" d="M44 5 78 18Q78 67 44 82Q10 67 10 18Z"/>' +
@@ -294,7 +294,23 @@
       buttons[0].focus({preventScroll:true});
     }
 
-    return { dom: dom, render: renderHUD, toast: showToast, delta: flashTimerDelta,
+    function bindAvatar(saveProfile) {
+      dom.lobby.querySelector('.sky-avatars').onclick = function (e) {
+        var button=e.target.closest('[data-avatar]');
+        if (!button) return;
+        getProfile().avatar=button.dataset.avatar;
+        this.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b===button)); });
+        saveProfile();
+      };
+    }
+    function lobbyStats(saveProfile) {
+      var p = getProfile(), previous=p.daily;
+      dom.statsStrip.innerHTML = MT.skyUI.renderLobbyStatsHTML(p, S.scope);
+      dom.questsStrip.innerHTML = MT.skyUI.renderQuestsHTML(p);
+      if (p.daily!==previous) saveProfile();
+      dom.crateBadge.textContent = p.crates > 0 ? (' 🎁' + p.crates) : '';
+    }
+    return { dom: dom, bindAvatar:bindAvatar, lobbyStats:lobbyStats, render: renderHUD, toast: showToast, delta: flashTimerDelta,
       toggleKeypad:toggleKeypad, keypadInput:handleKeypadInput,
       guide: guide, ringCue: ringCue, select: select, question: question, reward: reward, retry: retry, reset: reset,
       reduced: reduced, pause: pause, offer: offer };

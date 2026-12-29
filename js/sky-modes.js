@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 读取 MT.skyRenderer 实体、MT.skyMotion 姿态和玩家状态。
  * [OUTPUT]: MT.skyModes 提供五岛与独立对战的入口、冒险布置、碰撞、回位、金环加成、闪避与岛内装备结算。
- * [POS]: 关卡层统一足球开球点和重置点，回调后再移除数字牌，供奖励定位。
+ * [POS]: 关卡层统一足球重置点与抛物命中时序。答题回调只执行一次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
   'use strict';
 
-  // 球与小龙在俯视镜头下留出可见间隔。
-  var KICKOFF_Z = 0.28;
+  // 射门岛让角色从左侧斜向助跑。球留在中线，避免被帽檐遮挡。
+  var KICKOFF_Z = 0.28, STRIKER_X = -1.4, RETURN_Z = 3.45;
   function resetBall(ball) {
     ball.pos.x = 0;
     ball.pos.y = 0.42;
@@ -25,7 +25,7 @@
       actionLabel: '冲刺'
     },
     {
-      id: 'soccer',
+      id: 'soccer', spawnX: STRIKER_X, spawnZ: RETURN_Z,
       name: '云海射门岛',
       icon: '⚽',
       guide: '足球时间到！带球靠近并按 ★ 射门，或直接点目标球门数字牌大力抽射！',
@@ -112,14 +112,14 @@
       }
       state.ball = renderer.spawnSoccerBall(0, KICKOFF_Z);
     } else if (modeId === 'critter') {
-      // 拉大怪兽（z=-3.7）与水晶（z=0.6）的纵深间距，彻底消除透视标签重叠
+      // 数字方块位于玩家和怪物之间。
       var mainC = renderer.spawnCritter('critter_main', 0, -4.65, question.expr, question.isBounty, false);
       state.critters.push(mainC);
       if (islandNum % 2 === 1) {
-        var sideC = renderer.spawnCritter('critter_side', -3.65, -4.6, question.isBounty ? '悬赏×2' : '加油呀！', false, true);
+        var sideC = renderer.spawnCritter('critter_side', -4.35, -4.35, question.isBounty ? '悬赏×2' : '加油呀！', false, true);
         state.critters.push(sideC);
       }
-      var cCoords = [[-4.1, 0.5], [0, 0.7], [4.1, 0.5]];
+      var cCoords = [[-4.45, 1.28], [0, -0.35], [4.45, 1.28]];
       for (var c = 0; c < 3; c++) {
         var cv = choices[c];
         var cry = renderer.spawnBoxOrCrystal('cry_' + c, cCoords[c][0], cCoords[c][1], cv, 'crystal', c);
@@ -172,13 +172,17 @@
     if (item.isCorrect) {
       renderer.celebrate(item.x, item.z, modeState.modeId !== 'soccer');
       modeState.locked = true;
-      modeState.solvedAnim = { t: 0, item: item };
+      var launch = item.entity.ring && !renderer.reduceMotion;
+      modeState.solvedAnim = { t:0, item:item, flight:launch ? 0.3 : 0 };
       moveCreatures(modeState,renderer,player);
       modeState.critters.forEach(function (cr) { renderer.removeLabel(cr.id); });
       if (modeState.critters.length) renderer.setShockwave(0, false);
       renderer.burstParticles(item.x, 1.3, item.z, modeState.modeId === 'soccer' ? 0x22c55e : 0xfacc15, 18);
       callbacks.onAnswer(item.value, true, item);
-      renderer.removeLabel(item.id);
+      if (launch) {
+        item.entity.tag.el.disabled=true;
+        item.entity.ring.visible=false;
+      } else renderer.removeLabel(item.id);
     } else {
       item.cooldown = 1.2;
       item.mustExit = modeState.modeId !== 'soccer';
@@ -194,11 +198,13 @@
       state.recovery = { x: player.x, z: player.z, y: player.y, ry: player.ry };
     }
     var start = state.recovery;
-    if (start.z >= 3.2 && !start.y && !player.dash) return;
+    var soccer = state.modeId==='soccer';
+    var atStart = soccer ? start.x===STRIKER_X && start.z===RETURN_Z : start.z>=3.2;
+    if (atStart && !start.y && !player.dash) return;
     var t = reduced ? (remaining <= 0 ? 1 : 0) : Math.max(0, 1 - remaining / 0.5);
     var ease = t*t*(3-2*t);
-    player.x = start.x*(1-ease);
-    player.z = start.z + (3.45-start.z)*ease;
+    player.x = start.x*(1-ease) + (soccer ? STRIKER_X*ease : 0);
+    player.z = start.z + (RETURN_Z-start.z)*ease;
     player.y = start.y*(1-ease) + 0.64*Math.sin(Math.PI*t);
     if (t === 1) player.y = 0;
     player.ry = start.ry*(1-ease);
@@ -268,7 +274,19 @@
         if (it && it.entity && it.entity.mesh) {
           var elapsed = modeState.solvedAnim.t;
           var recoil = Math.sin(Math.min(1,elapsed/0.18)*Math.PI);
-          if (it.entity.mesh.userData.lid) {
+          if (modeState.solvedAnim.flight) {
+            var t=Math.min(1,elapsed/modeState.solvedAnim.flight);
+            var foe=modeState.critters[0].pos;
+            it.entity.mesh.position.set(it.x+(foe.x-it.x)*t,1.08+0.38*t+1.8*Math.sin(t*Math.PI),it.z+(foe.z-it.z)*t);
+            it.entity.mesh.rotation.z=Math.sin(t*Math.PI)*0.25;
+            if (t===1 && it.entity.mesh.visible) {
+              it.entity.mesh.visible=false;
+              renderer.removeLabel(it.id);
+              renderer.burstParticles(foe.x,1.45,foe.z,0xffe469,14);
+              renderer.triggerShake(0.14);
+              if (MT.sound) MT.sound.play('monster');
+            }
+          } else if (it.entity.mesh.userData.lid) {
             it.entity.mesh.scale.set(1+0.12*recoil,1-0.2*recoil,1+0.12*recoil);
             it.entity.mesh.userData.lid.rotation.x = -Math.min(1.55, modeState.solvedAnim.t * 7);
           } else if (modeState.modeId === 'soccer') {
@@ -295,6 +313,11 @@
           tg.entity.mesh.position.y = 0.28 + Math.sin(modeState.time * 2.4 + (tg.phase || 0)) * 0.16;
         } else if (modeState.modeId === 'crate') {
           tg.entity.mesh.rotation.y = -tg.x*0.074 + Math.sin(modeState.time*1.8)*0.08;
+        } else if (tg.entity.ring) {
+          var phase=modeState.time*2.8+ti*1.8;
+          tg.entity.mesh.position.y=1.08+Math.sin(phase)*0.062;
+          tg.entity.mesh.rotation.y=-tg.x*0.049+Math.sin(phase*0.6)*0.086;
+          tg.entity.ring.scale.setScalar(1+0.055*Math.sin(phase));
         } else if (modeState.modeId !== 'soccer') {
           tg.entity.mesh.rotation.y += dt * 1.5;
         }

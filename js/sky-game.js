@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 MT.skyDuel、MT.skyAdaptive、skyModes、skyHUD、skyUI、skyMotion、skyRenderer 和 MT.sound。
+ * [INPUT]: 读取 MT.skyDaily、MT.skyDuel、MT.skyAdaptive、skyModes、skyHUD、skyUI、skyMotion、skyRenderer 和 MT.sound。
  * [OUTPUT]: MT.sky 提供挂载、卸载、开局与游戏状态。
  * [POS]: 分派普通冒险与对战输入、物理循环、金环加成、判题与过岛。半程暂停选装备，选完才开始下一题。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -79,6 +79,7 @@
   }
 
   function bindEvents() {
+    hud.bindAvatar(saveProfile);
     dom.scopeRow.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-sky-scope]');
       if (!btn) return;
@@ -252,10 +253,7 @@
 
   // ---- 大厅、营地（宠物 3 阶进化 / 尾迹 / Boss 盲盒开箱） ----
   function renderLobbyStats() {
-    var p = getProfile();
-    dom.statsStrip.innerHTML = MT.skyUI.renderLobbyStatsHTML(p, S.scope);
-    dom.questsStrip.innerHTML = MT.skyUI.renderQuestsHTML(p);
-    dom.crateBadge.textContent = p.crates > 0 ? (' 🎁' + p.crates) : '';
+    hud.lobbyStats(saveProfile);
   }
 
   function openCamp() {
@@ -266,7 +264,7 @@
       toast: hud.toast,
       onChanged: function () {
         saveProfile();
-        if (S.renderer) S.renderer.setCosmetics(p.hat, p.pet, (p.petLevels && p.petLevels[p.pet]) || 1, p.trail);
+        if (S.renderer) S.renderer.setCosmetics(p.hat, p.pet, (p.petLevels && p.petLevels[p.pet]) || 1, p.trail, p.avatar);
       }
     });
   }
@@ -303,7 +301,7 @@
     hud.toggleKeypad(false);
 
     if (S.renderer) {
-      S.renderer.setCosmetics(p.hat, p.pet, (p.petLevels && p.petLevels[p.pet]) || 1, p.trail);
+      S.renderer.setCosmetics(p.hat, p.pet, (p.petLevels && p.petLevels[p.pet]) || 1, p.trail, p.avatar);
       S.renderer.setWildMode(false);
     }
     loadIsland(1);
@@ -316,11 +314,11 @@
     S.gateRunTimer = 0;
     S.autoTarget = null;
     S.modeDef = MT.skyModes.modeForIsland(islandNum, S.preferredMode);
-    S.player = { x: 0, y: 0, z: 4.3, vx: 0, vy: 0, vz: 0, ry: 0, speed: 0, dash: 0, invuln: 0 };
+    S.player = { x: S.modeDef.spawnX || 0, y: 0, z: S.modeDef.spawnZ || 4.3, vx: 0, vy: 0, vz: 0, ry: 0, speed: 0, dash: 0, invuln: 0 };
 
     if (S.renderer) {
       var tier = MT.skyAdaptive.getDomainTier(getProfile(), S.scope);
-      S.renderer.setTheme(Math.floor((tier - 1) / 3) + ((islandNum - 1) % 2));
+      S.renderer.setTheme(islandNum===1 ? 0 : Math.floor((tier - 1) / 3) + ((islandNum - 1) % 2), S.modeDef.id);
       S.renderer.setGateOpen(false);
     }
 
@@ -392,7 +390,9 @@
       var healStep = (p.pet === 'dragon' && p.petLevels && p.petLevels.dragon >= 3) ? 3 : 4;
       if (S.streak > 0 && S.streak % healStep === 0 && S.hearts < S.maxHearts) S.hearts++;
 
-      var doneQ = []
+      var events={free:1,gem:gemGain};
+      if (S.modeDef.id!=='boss') events[S.modeDef.id==='soccer' ? 'goal' : S.modeDef.id]=1;
+      var doneQ = MT.skyDaily.advance(p,events)
         .concat(MT.skyUI.advanceQuests(p, 'freed', 1, false))
         .concat(MT.skyUI.advanceQuests(p, 'streak', S.streak, true))
         .concat(MT.skyUI.advanceQuests(p, 'gems', S.runGems, true));
@@ -401,13 +401,13 @@
 
       var bannerPrefix = S.streak >= 2 ? ('🔥 ' + S.streak + ' 连对' + (mult > 1 ? ' ×' + mult : '') + '！ ') : '✓ ';
       if (MT.sound) MT.sound.play(S.modeState.duel ? 'monster' : !item ? 'right' : S.modeDef.id === 'soccer' ? 'goal' :
-        S.modeState.critters.length ? 'monster' : 'strike');
+        S.modeState.solvedAnim && S.modeState.solvedAnim.flight ? 'dash' : S.modeState.critters.length ? 'monster' : 'strike');
       if (item) S.renderer.triggerShake(0.16);
       if (MT.badges) {
         MT.badges.unlock('sky_explorer');
         if (S.streak >= 5) MT.badges.unlock('sky_streak');
       }
-      if (doneQ.length) hud.toast('🎯 悬赏完成：' + doneQ[0], 'up');
+      if (doneQ.length) hud.toast('🎯 任务完成 · ' + doneQ[0], 'up');
       else if (outcome.coachMsg) hud.toast(outcome.coachMsg, 'up');
 
       hud.toggleKeypad(false);
@@ -449,7 +449,8 @@
     if (S.modeDef.id === 'boss') { p.crates = (p.crates || 0) + 1; bonusGems += 15; }
     p.gems += bonusGems;
     S.runGems += bonusGems;
-    MT.skyUI.advanceQuests(p, 'island', S.islandNum, true);
+    var tasks=MT.skyDaily.advance(p,{stage:1,gem:bonusGems,boss:S.modeDef.id==='boss' ? 1 : 0})
+      .concat(MT.skyUI.advanceQuests(p, 'island', S.islandNum+1, true));
 
     if (!p.relaxMode && !S.modeState.duel) {
       S.timeLeft = Math.min(TIME_CAP, S.timeLeft + 10);
@@ -462,7 +463,8 @@
       S.renderer.burstParticles(0, 2.0, -7.8, 0xfacc15, 30);
     }
     if (MT.confetti && !hud.reduced()) MT.confetti.burst();
-    dom.toast.hidden = dom.guide.hidden = true;
+    dom.guide.hidden=true;
+    if (tasks.length) hud.toast('任务完成 · '+tasks[0],'up');
     dom.gemsNum.textContent = p.gems;
     dom.streakBanner.textContent = (S.modeDef.id === 'boss' ? '👑 击败巨像 · 🎁 盲盒' : '第 ' + S.islandNum + ' 岛通关') + ' · 💎 +' + bonusGems;
     dom.promptSub.textContent = S.streak + ' 连对 · 飞往第 ' + (S.islandNum+1) + ' 岛';
@@ -479,7 +481,10 @@
       S.renderer.burstParticles(S.player.x, 1.4, S.player.z, 0xfacc15, 28);
     }
     if (MT.sound) MT.sound.play('wild');
-    hud.toast('⚡ WILD 黄金狂热！时间冻结 ' + S.wildLeft + ' 秒，无敌护盾+宝石磁铁！', 'up');
+    var tasks=MT.skyDaily.advance(p,{wild:1});
+    saveProfile();
+    if (tasks.length) hud.toast('任务完成 · '+tasks[0],'up');
+    else hud.toast('⚡ WILD 黄金狂热！时间冻结 ' + S.wildLeft + ' 秒，无敌护盾+宝石磁铁！', 'up');
     hud.render();
   }
 
@@ -707,6 +712,8 @@
           if (source === 'dodge') hud.toast('漂亮闪避！ 💎 +2', 'up');
           var prof = getProfile();
           prof.gems += n; S.runGems += n;
+          var tasks=MT.skyDaily.advance(prof,{gem:n});
+          if (tasks.length) hud.toast('任务完成 · '+tasks[0],'up');
           dom.gemsNum.textContent = prof.gems;
           if (MT.sound) MT.sound.play('gem');
           saveProfile();
@@ -763,7 +770,7 @@
     duel.lobby();
     bindEvents();
     renderLobbyStats();
-    S.renderer = MT.skyRenderer.create(dom.stage, dom.labels, { hat: p.hat, pet: p.pet, petLevel: (p.petLevels && p.petLevels[p.pet]) || 1 });
+    S.renderer = MT.skyRenderer.create(dom.stage, dom.labels, { avatar:p.avatar, hat: p.hat, pet: p.pet, petLevel: (p.petLevels && p.petLevels[p.pet]) || 1 });
     S.renderer.setTrail(p.trail);
     S.lastTs = 0;
     S.rafId = requestAnimationFrame(tick);

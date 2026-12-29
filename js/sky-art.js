@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取 THREE、MT.skyCastParts 与 MT.skyMeshes.modelParts。
- * [OUTPUT]: MT.skyArt 构造宝箱、图腾、水晶、足球、风车和柔光纹理。
+ * [INPUT]: 读取 THREE、MT.skyExplorer、MT.skyCastParts 与 MT.skyMeshes.modelParts。
+ * [OUTPUT]: MT.skyArt 构造宝箱、图腾、数字方块、水晶、足球、风车和柔光纹理。
  * [POS]: sky-renderer 负责挂载和释放。sky-modes 驱动宝箱铰链。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,24 @@
     attach(group,name);
     if (hex !== undefined) attach(group,name+'Tint');
     return group;
+  }
+
+  // 正面保留一块完整读数区。按钮由渲染器投影，跟随方块一起抛出。
+  function block(index,digits) {
+    var T=window.THREE, g=new T.Group();
+    var hex=[0xffae1a,0x38dd9f,0x6aaaff][index%3];
+    var w=1.59+0.34*Math.max(0,digits-2);
+    var shell=new T.MeshStandardMaterial({color:hex,emissive:hex,emissiveIntensity:0.14,roughness:0.35});
+    var bevel=new T.MeshStandardMaterial({color:0xfffbe8,roughness:0.38});
+    var core=part(g,MT.skyExplorer.rounded(w,1.49,1.38,0.22),shell,0,0,0);
+    core.castShadow=true;
+    part(g,MT.skyExplorer.rounded(w-0.17,1.30,0.17,0.082),bevel,0,0,0.632);
+    part(g,MT.skyExplorer.rounded(w-0.25,1.21,0.16,0.076),shell,0,0,0.665);
+    var cap=part(g,MT.skyExplorer.rounded(w-0.39,0.053,0.92,0.026),bevel,0,0.737,0);
+    cap.material=new T.MeshStandardMaterial({color:new T.Color(hex).lerp(new T.Color(0xffffff),0.42)});
+    g.userData.block=true;
+    g.rotation.x=-0.36;
+    return g;
   }
 
   function crystal(hex) { return prop('jewel',hex); }
@@ -79,5 +97,5 @@
     return map;
   }
 
-  MT.skyArt = {ball:ball, chest:chest, crystal:crystal, pad:pad, mill:mill, falloff:falloff};
+  MT.skyArt = {block:block, ball:ball, chest:chest, crystal:crystal, pad:pad, mill:mill, falloff:falloff};
 })(window.MT = window.MT || {});

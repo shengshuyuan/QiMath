@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * [INPUT]: 加载基础运算、存储、Three.js、离线模型、动作和关卡脚本。
- * [OUTPUT]: 校验网格、出题、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
+ * [OUTPUT]: 校验双角色网格、每日任务、方块飞行、出题、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
  * [POS]: 用模拟渲染器独立验证云海冒险规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,8 +28,8 @@ var ctx = {
 ctx.window = ctx;
 vm.createContext(ctx);
 
-['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
-  'vendor/three.min.js', 'sky-cast.js', 'sky-dragon.js', 'sky-meshes.js', 'sky-art.js', 'sky-duel-art.js', 'sky-duel.js'].forEach(function (f) {
+['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-daily.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
+  'vendor/three.min.js', 'sky-cast.js', 'sky-dragon.js', 'sky-explorer.js', 'sky-meshes.js', 'sky-art.js', 'sky-duel-art.js', 'sky-duel.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
 });
 
@@ -92,6 +92,21 @@ function checkMesh(root) {
   var cr = {mesh:mesh,pos:{x:0,z:-4},baseX:0};
   var state = {time:1.4,shock:{active:false,cooldown:0.2}};
   MT.skyMotion.creature(cr,0,state,{x:0},false);
+  if (skin==='plum') {
+    var face=mesh.userData.face;
+    assert.equal(face.jaw.name,'jaw');
+    state.solvedAnim = {t:0.27,flight:0.3,item:{x:1}};
+    MT.skyMotion.creature(cr,0,state,{x:1},false);
+    assert.ok(face.jaw.rotation.x>0.3 && face.mouth.scale.y>1.9);
+    MT.skyMotion.creature(cr,0,state,{x:1},true);
+    assert.equal(face.jaw.rotation.x,0);
+    var parts=MT.skyCastParts;
+    MT.skyCastParts=Object.assign({},parts,{jaw:undefined});
+    var older=MT.skyMeshes.makeCritterMesh(false,false,false);
+    assert.equal(older.userData.face.mouth.name,'grin');
+    checkMesh(older);
+    MT.skyCastParts=parts;
+  }
   state.solvedAnim = {t:0.15,item:{x:1}};
   MT.skyMotion.creature(cr,0,state,{x:1},false);
   checkMesh(mesh);
@@ -100,6 +115,40 @@ var chest = MT.skyArt.chest(0xff4757);
 chest.userData.lid.rotation.x = -1.55;
 [MT.skyMeshes.makePlayer('redcap').root,chest,MT.skyArt.crystal(0x8b5cf6),
   MT.skyArt.pad(0x2ed573),MT.skyArt.ball()].forEach(checkMesh);
+
+// 角色的头饰、眼睑和装备在每个姿态下都必须有效。
+['scout','dragon'].forEach(function (avatar) {
+  ['redcap','astro','wizard','crown'].forEach(function (hat) {
+    var rig=MT.skyMeshes.makePlayer(hat,avatar), T=ctx.THREE;
+    assert.equal(!!rig.explorer,avatar==='scout');
+    var r={dragon:rig,player:rig.root,worldGroup:new T.Group(),time:2,hitTime:-2,
+      camera:new T.Group(),landing:new T.Mesh(),landedAt:-1,pulse:{visible:false}};
+    MT.skyMotion.build(r);
+    [0,1,0].forEach(function(y) {
+      r.time+=0.16;
+      MT.skyMotion.pose(r,{x:0,z:0,y:y,vy:y?4:-3,speed:6,dash:0,gift:'shield'},0.016,0,0.1);
+      assert.equal(rig.shield.visible,true);
+      assert.equal(rig.eyes.length,2);
+      checkMesh(rig.root.clone());
+    });
+    checkMesh(rig.root);
+  });
+});
+
+// 每日只发一次。跨天避免重复，兼容没有任务的旧档。
+var originalDay=MT.core.todayKey, day='2026-12-28', dailyProfile=MT.skyAdaptive.createProfile();
+MT.core.todayKey=function(){return day;};
+MT.skyDaily.cards(dailyProfile);
+var yesterday=dailyProfile.daily.list.map(function(q){return q.id;});
+assert.equal(new Set(yesterday).size,3);
+var allEvents={free:12,stage:2,gem:60,goal:3,duel:5,crate:5,wild:2,totem:4,boss:1};
+assert.equal(MT.skyDaily.advance(dailyProfile,allEvents).length,3);
+assert.equal(MT.skyDaily.advance(dailyProfile,allEvents).length,0);
+assert.equal(dailyProfile.gems,90);
+day='2026-12-29';
+assert.ok(MT.skyDaily.cards(dailyProfile).every(function(card){return !card.got && !card.progress;}));
+assert.ok(dailyProfile.daily.list.every(function(q){return !yesterday.includes(q.id);}));
+MT.core.todayKey=originalDay;
 
 // 1. 验证所有任务范围（addsub/add/sub/mul/div/all）下 Tier 1~10 生成 2400 题的严谨性
 var scopes = ['addsub', 'add', 'sub', 'mul', 'div', 'all'];
@@ -160,6 +209,14 @@ for (var island = 1; island <= 5; island++) {
   var mState = MT.skyModes.setupQuestion(fakeRenderer, mDef.id, sampleQ, island);
   assert.equal(mState.targets.length, 3, '每座岛必须有 3 个交互目标: ' + mDef.id);
   assert.equal(mState.targets.filter(function (t) { return t.isCorrect; }).length, 1, '每座岛必须恰好 1 个正确答案: ' + mDef.id);
+  if (mState.ball) {
+    var striker = {x:0,z:4.3,y:0,ry:0};
+    MT.skyModes.recoverPlayer(mState,striker,0,false);
+    assert.equal(striker.x,mDef.spawnX);
+    assert.equal(striker.z,mDef.spawnZ);
+    assert.ok(Math.abs(striker.x-mState.ball.pos.x)>1.2);
+    assert.ok(Math.hypot(striker.x-mState.ball.pos.x,striker.z-mState.ball.pos.z)<3.6);
+  }
   mState.targets.forEach(function (target) {
     [true, false].forEach(function (reduced) {
       var player = { x: target.x, y: 1, z: target.z, ry: 0.5, dash: 0.2, vx: 4 };
@@ -248,6 +305,22 @@ resting.z = wrong.z;
 MT.skyModes.updateMode(trial,fakeRenderer,resting,0.03,countAnswer);
 assert.equal(answers,2,'离开再进入后可再次判定');
 
+// 同一块数字只结算一次，飞到怪物时只触发一次震动。
+var scene=MT.skyModes.setupQuestion(fakeRenderer,'critter',sampleQ,1);
+var hitBlock=scene.targets.find(function(t){return t.isCorrect;});
+var hitsOnFoe=0,scoreEvents=0;
+Object.assign(fakeRenderer,{celebrate:function(){},removeLabel:function(){},triggerShake:function(){hitsOnFoe++;}});
+Object.assign(hitBlock.entity,{mesh:MT.skyArt.block(1,2),ring:new ctx.THREE.Group(),tag:{el:{}}});
+var runner={x:hitBlock.x,z:hitBlock.z,y:0,invuln:0};
+for(var frame=0;frame<36;frame++) {
+  MT.skyModes.updateMode(scene,fakeRenderer,runner,1/60,{onAnswer:function(){scoreEvents++;}});
+  if(frame===9) assert.ok(hitBlock.entity.mesh.position.y>2);
+}
+assert.equal(scoreEvents,1);
+assert.equal(hitsOnFoe,1);
+assert.equal(hitBlock.entity.mesh.visible,false);
+checkMesh(hitBlock.entity.mesh);
+
 // 从边缘、起点和跳砸高处过门。各帧率均只起跳一次且落在桥面。
 [20, 60, 120].forEach(function (fps) {
   [true, false].forEach(function (reduced) {
@@ -276,12 +349,22 @@ assert.equal(answers,2,'离开再进入后可再次判定');
 // 5. 验证 storage 备份兼容（含 sky 与不含 sky 的历史备份都能正常恢复）
 MT.progress.sky.gems = 88;
 MT.progress.sky.pet = 'fox';
+MT.progress.sky.avatar='dragon';
+MT.progress.sky.daily=dailyProfile.daily;
 MT.progress.sky.unlockedPets.push('fox');
 var backupStr = MT.storage.backup();
 var restored = MT.storage.readBackup(backupStr);
 assert.equal(restored.sky.gems, 88);
 assert.equal(restored.sky.pet, 'fox');
+assert.equal(restored.sky.avatar,'dragon');
+assert.ok(MT.skyDaily.valid(restored.sky.daily));
+var invalid=JSON.parse(backupStr);
+invalid.progress.sky.daily.list[0].id='constructor';
+assert.throws(function(){MT.storage.readBackup(JSON.stringify(invalid));});
 var legacy = JSON.parse(backupStr);
+delete legacy.progress.sky.avatar;
+delete legacy.progress.sky.daily;
+assert.equal(MT.storage.readBackup(JSON.stringify(legacy)).sky.avatar,'scout');
 delete legacy.progress.sky;
 var restoredLegacy = MT.storage.readBackup(JSON.stringify(legacy));
 assert.equal(restoredLegacy.sky.pet, 'bunny', '旧备份缺少 sky 字段时应自动补全默认值');

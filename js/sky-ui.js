@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取 MT.skyAdaptive 段位和 MT.skyModes 岛屿。
- * [OUTPUT]: 提供 MT.skyUI 模板、光球擂台、装备目录与悬赏计算。
+ * [INPUT]: 读取 MT.skyDaily 每日挑战、MT.skyAdaptive 段位和 MT.skyModes 岛屿。
+ * [OUTPUT]: 提供 MT.skyUI 模板、角色选择、光球擂台、装备目录与悬赏计算。
  * [POS]: 云海冒险视图，由 sky-game.js 绑定交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,7 +15,7 @@
   ];
 
   var HATS = [
-    { id: 'redcap', name: '飞行护目镜', icon: '🥽', cost: 0 },
+    { id: 'redcap', name: '初始装扮', icon: '🧢', cost: 0 },
     { id: 'astro', name: '星际宇航盔', icon: '👩‍🚀', cost: 55 },
     { id: 'wizard', name: '数学魔法帽', icon: '🧙', cost: 110 },
     { id: 'crown', name: '云海金王冠', icon: '👑', cost: 200 }
@@ -173,6 +173,9 @@
         '<div class="sky-cover">' +
           (isEmbedded ? '' : '<button type="button" id="sky-btn-back-home">← 返回目录</button>') +
           '<h2>Wilder 的云海冒险</h2>' +
+          '<div class="sky-avatars" role="group" aria-label="选择出战角色">' +
+          '<button type="button" data-avatar="scout" aria-pressed="' + (profile.avatar!=='dragon') + '">🧢 探险家</button>' +
+          '<button type="button" data-avatar="dragon" aria-pressed="' + (profile.avatar==='dragon') + '">🐲 小龙</button></div>' +
           '<p>算出答案，点数字牌，向下一座岛出发！</p>' +
         '</div>' +
         '<div class="sky-deck">' +
@@ -239,13 +242,16 @@
   }
 
   function renderQuestsHTML(profile) {
-    var qs = ensureQuests(profile);
-    return '<div class="sky-section-label">冒险悬赏</div><div class="sky-quest-list">' +
-      qs.map(function (q) {
+    function list(qs) {
+      return '<div class="sky-quest-list">' + qs.map(function (q) {
         var pct = Math.min(100, Math.round(((q.progress || 0) / q.target) * 100));
-        return '<div class="sky-quest-item"><div class="sky-quest-top"><span>' + q.title + '</span><b>💎+' + q.reward + '</b></div>' +
+        return '<div class="sky-quest-item"><div class="sky-quest-top"><span>' + q.title + ' · ' + q.progress + '/' + q.target +
+          '</span><b>' + (q.got ? '✓ 已领' : '💎+' + q.reward) + '</b></div>' +
           '<div class="sky-quest-bar"><i style="width:' + pct + '%"></i></div></div>';
       }).join('') + '</div>';
+    }
+    return '<div class="sky-section-label">每日任务</div>'+list(MT.skyDaily.cards(profile))+
+      '<details class="sky-contracts"><summary>冒险悬赏</summary>'+list(ensureQuests(profile))+'</details>';
   }
 
   function renderEndRunHTML(islandNum, runGems, profile, scope, reason, wrongs) {

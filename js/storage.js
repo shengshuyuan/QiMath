@@ -1,8 +1,8 @@
 /**
- * [INPUT]: depends on localStorage, window.MT.navigation, window.MT.mul, window.MT.skyAdaptive
+ * [INPUT]: depends on localStorage, window.MT.navigation, window.MT.mul, window.MT.skyAdaptive, window.MT.skyDaily
  * [OUTPUT]: provides MT.storage (load, save, flush, reset, backup, readBackup, importBackup, defaults)
  * [POS]: Single persistence & strict backup-validation layer for mt99.progress.v1 across all QiMath courses and 3D Sky Islands.
- * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
   'use strict';
@@ -88,6 +88,7 @@
         trail: 'star',
         unlockedTrails: ['star'],
         crates: 0,
+        avatar: 'scout',
         taskScope: 'addsub',
         relaxMode: false,
         skyWrong: [],
@@ -293,8 +294,10 @@
         }
         d.sky.trail = d.sky.unlockedTrails.indexOf(sk.trail) !== -1 ? sk.trail : 'star';
         if (SKY_SCOPES.indexOf(sk.taskScope) !== -1) d.sky.taskScope = sk.taskScope;
+        d.sky.avatar = sk.avatar === 'dragon' ? 'dragon' : 'scout';
         d.sky.relaxMode = !!sk.relaxMode;
         if (Array.isArray(sk.skyWrong)) d.sky.skyWrong = sk.skyWrong.slice(0, 20);
+        if (MT.skyDaily) d.sky.daily=MT.skyDaily.restore(sk.daily);
         if (Array.isArray(sk.quests)) d.sky.quests = sk.quests.slice(0, 3);
       }
     }
@@ -333,7 +336,7 @@
     });
     if (p.sky !== undefined) {
       requireValid(record(p.sky));
-      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'relaxMode', 'skyWrong', 'quests'];
+      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'avatar', 'daily', 'relaxMode', 'skyWrong', 'quests'];
       Object.keys(p.sky).forEach(function (k) { requireValid(skyAllowed.indexOf(k) !== -1); });
       if (p.sky.rating !== undefined) requireValid(number(p.sky.rating) && p.sky.rating >= 100 && p.sky.rating <= 1000);
       if (p.sky.tier !== undefined) requireValid(number(p.sky.tier) && p.sky.tier >= 1 && p.sky.tier <= 10);
@@ -345,6 +348,8 @@
       if (p.sky.hat !== undefined) requireValid(SKY_HATS.indexOf(p.sky.hat) !== -1);
       if (p.sky.trail !== undefined) requireValid(SKY_TRAILS.indexOf(p.sky.trail) !== -1);
       if (p.sky.taskScope !== undefined) requireValid(SKY_SCOPES.indexOf(p.sky.taskScope) !== -1);
+      if (p.sky.daily != null) requireValid(MT.skyDaily && MT.skyDaily.valid(p.sky.daily));
+      if (p.sky.avatar !== undefined) requireValid(['scout','dragon'].indexOf(p.sky.avatar) !== -1);
       if (p.sky.relaxMode !== undefined) requireValid(typeof p.sky.relaxMode === 'boolean');
       if (p.sky.unlockedPets !== undefined) {
         requireValid(Array.isArray(p.sky.unlockedPets));

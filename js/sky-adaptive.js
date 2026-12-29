@@ -1,8 +1,8 @@
 /**
- * [INPUT]: depends on MT.core, MT.add, MT.sub, MT.mul, MT.div, MT.progress, MT.storage
+ * [INPUT]: depends on MT.core, MT.add, MT.sub, MT.mul, MT.div, MT.progress, MT.storage, MT.skyDaily
  * [OUTPUT]: provides MT.skyAdaptive (domain-isolated ratings, 10-tier curriculum, spoiler-free scaffold hints, diagnostic distractors, skyWrong persistence)
  * [POS]: Adaptive mastery & pedagogical engine for Wilder's 3D Sky Islands. Separates math pedagogy from 3D rendering and gameplay.
- * [PROTOCOL]: Update this header on change, then check GEMINI.md
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
   'use strict';
@@ -77,6 +77,7 @@
       trail: 'star',
       unlockedTrails: ['star'],
       crates: 0,
+      avatar: 'scout',
       taskScope: 'addsub',
       relaxMode: false,
       skyWrong: [],
@@ -141,12 +142,14 @@
     }
     d.trail = d.unlockedTrails.indexOf(raw.trail) !== -1 ? raw.trail : 'star';
     if (raw.taskScope && TASK_SCOPES[raw.taskScope]) d.taskScope = raw.taskScope;
+    d.avatar = raw.avatar === 'dragon' ? 'dragon' : 'scout';
     d.relaxMode = !!raw.relaxMode;
     if (Array.isArray(raw.skyWrong)) {
       d.skyWrong = raw.skyWrong.filter(function (w) {
         return w && typeof w.expr === 'string' && typeof w.answer === 'number' && isFinite(w.answer) && w.answer >= 0;
       }).slice(0, 20);
     }
+    if (MT.skyDaily) d.daily=MT.skyDaily.restore(raw.daily);
     if (Array.isArray(raw.quests)) d.quests = raw.quests.slice(0, 3);
     return d;
   }

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 THREE、MT.skyDragonParts、MT.skyCastParts 与浏览器纹理接口。
- * [OUTPUT]: 提供 MT.skyMeshes 网格解码、小龙装备、怪物翅膀和表情关节与资源释放函数。
+ * [INPUT]: 依赖 THREE、MT.skyExplorer、MT.skyDragonParts、MT.skyCastParts 与浏览器纹理接口。
+ * [OUTPUT]: 提供 MT.skyMeshes 网格解码、两种角色的共用装备、怪物下颌、眉弓和表情关节与资源释放函数。
  * [POS]: 构造角色、道具和彩虹桥。渲染器驱动桥面伸展。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -137,16 +137,15 @@
     };
   }
 
-  function makePlayer(hatId) {
-    var T = window.THREE;
-    var p = new T.Group(), oval = clayParts();
-    var ivory = 0xfff6e5, gold = 0xffad20, orange = 0xff570c;
-    function joint(parent, x, y, z) {
-      var j = new T.Group();
-      j.position.set(x, y, z);
-      parent.add(j);
-      return j;
-    }
+  function joint(parent,x,y,z) {
+    var group=new window.THREE.Group();
+    group.position.set(x,y,z);
+    parent.add(group);
+    return group;
+  }
+
+  function dragonRig(oval) {
+    var p=new window.THREE.Group(), ivory=0xfff6e5, orange=0xff570c;
     var body = joint(p, 0, 0, 0);
     oval(body, ivory, 0, 0.84, 0, 0.56, 0.63, 0.49);
     oval(body, 0xffce76, 0, 0.79, -0.28, 0.43, 0.5, 0.27);
@@ -178,6 +177,23 @@
       wings.push(wing);
     });
 
+    oval(body, orange, 0, 1.245, 0, 0.65, 0.19, 0.59);
+    oval(body, 0xff7916, 0, 1.15, 0, 0.61, 0.14, 0.53);
+    var pack = joint(body,-0.15,0.9,0.46);
+    attach(pack,'pack');
+    attach(pack,'packGloss');
+    var scarf = joint(body, 0.32, 1.23, 0.42);
+    attach(scarf,'scarf');
+    var tail = joint(body, 0, 0.58, 0.29);
+    attach(tail,'tail');
+    return {root:p, eyes:eyes, pack:pack, legL:legs[0], legR:legs[1], armL:arms[0], armR:arms[1],
+      wings:wings, head:head, tail:tail, scarf:scarf, body:body};
+  }
+
+  function makePlayer(hatId, avatar) {
+    var T=window.THREE, oval=clayParts(), gold=0xffad20;
+    var rig=avatar==='scout' ? MT.skyExplorer.build(hatId) : dragonRig(oval);
+    var head=rig.head, p=rig.root;
     // 头饰沿用营地存档标识。
     if (hatId === 'astro') {
       var glass = oval(head, 0xa4defd, 0, 0.02, 0, 0.95, 0.94, 0.95);
@@ -198,15 +214,6 @@
         oval(head, 0xffcf32, Math.cos(j * Math.PI / 3) * 0.38, 0.87, Math.sin(j * Math.PI / 3) * 0.38, 0.085, 0.14, 0.085);
       }
     }
-    oval(body, orange, 0, 1.245, 0, 0.65, 0.19, 0.59);
-    oval(body, 0xff7916, 0, 1.15, 0, 0.61, 0.14, 0.53);
-    var pack = joint(body,-0.15,0.9,0.46);
-    attach(pack,'pack');
-    attach(pack,'packGloss');
-    var scarf = joint(body, 0.32, 1.23, 0.42);
-    attach(scarf,'scarf');
-    var tail = joint(body, 0, 0.58, 0.29);
-    attach(tail,'tail');
     var shield = new T.Mesh(new T.SphereGeometry(1.46,28,20),new T.MeshPhongMaterial({
       color:0x60e7ff, specular:0xffffff, shininess:36, transparent:true, opacity:0.21, depthWrite:false
     }));
@@ -232,8 +239,10 @@
     wildAura.position.y = 0.08;
     wildAura.visible = false;
     p.add(wildAura);
-    return { root: p, eyes: eyes, pack: pack, shield: shield, stars: stars, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1],
-      wildAura: wildAura, wings: wings, head: head, tail: tail, scarf: scarf, body: body };
+    rig.shield=shield;
+    rig.stars=stars;
+    rig.wildAura=wildAura;
+    return rig;
   }
 
   function makePet(petId, level) {
@@ -282,22 +291,27 @@
     upper.position.y = -0.86;
     tilt.add(upper);
     root.add(tilt);
+    // 旧缓存的紫角兽只有笑脸。模型更新前沿用原有表情。
+    var parts = MT.skyCastParts;
+    var bite = skin==='plum' && !!(parts.jaw && parts.bite && parts.blockEye && parts.brow);
     var rig = root.userData.face = {
       sides: [], boss: isBoss, material: attach(upper,skin).material,
-      mouth: attach(upper,'grin',0,0.67,0.672)
+      jaw: bite ? attach(upper,'jaw',0,0.391,0) : null,
+      mouth: bite ? attach(upper,'bite',0,0.67,0.645) : attach(upper,'grin',0,0.67,0.672)
     };
     [-1,1].forEach(function (sign) {
       var lid = new T.Group();
-      lid.position.set(sign*0.303,1.059,0.638);
+      lid.position.set(sign*0.303,bite ? 1.191 : 1.059,0.638);
       upper.add(lid);
-      attach(lid,'lid');
+      attach(lid,bite ? 'blockEye' : 'lid');
+      var brow = bite ? attach(upper,'brow',sign*0.303,1.46,0.782) : null;
       var pupil = attach(lid,'irisGloss',0,0,0.114);
       var glint = attach(lid,'sparkGloss',0.05,0.067,0.189);
       var arm = attach(upper,skin+'Arm',sign*(isBoss ? 0.937 : 0.811),0.73,0.135);
       var foot = attach(root,skin+'Foot',sign*0.386,0.14,0.17);
       var fin = attach(upper,isBoss ? 'mantle' : isSprout ? 'leaf' : 'pinion',sign*0.633,1,-0.124);
       arm.scale.x = fin.scale.x = sign;
-      rig.sides.push({fin:fin,sign:sign,arm:arm,foot:foot,lid:lid,pupil:pupil,glint:glint});
+      rig.sides.push({brow:brow,fin:fin,sign:sign,arm:arm,foot:foot,lid:lid,pupil:pupil,glint:glint});
     });
     return root;
   }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取全局设计令牌与大厅、云海插画。
- * [OUTPUT]: 定义冒险入口、大厅、装备卡、跳跃提示、命中反馈、过岛云光和营地布局。
+ * [OUTPUT]: 定义冒险入口、大厅、角色切换、数字方块、装备卡、跳跃提示、命中反馈、过岛云光和营地布局。
  * [POS]: 与 sky-ui.js 的视图结构对应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -644,3 +644,36 @@
 .sky-gifts button:hover { transform: translateY(-3px); }
 .sky-gifts button:active { transform: translateY(3px); }
 .sky-gifts button:focus-visible { outline: 3px solid #2e52bc; outline-offset: 4px; }
+
+/* ---------- 大厅角色选择 ---------- */
+.sky-avatars {
+  position:absolute; right:15px; bottom:12px; display:flex; padding:3px;
+  background:#142950dc; border:1px solid #ffffff9c; border-radius:28px;
+  box-shadow:0 4px 12px #05265130;
+}
+.sky-avatars button {
+  background:none; color:white; font-size:14px; font-weight:800; border:0;
+  border-radius:24px; min-height:44px; padding:0 14px; cursor:pointer;
+}
+.sky-avatars button[aria-pressed="true"] { background:#fff4c5; color:#633718; box-shadow:inset 0 -3px #ffcb46; }
+@container (max-width:550px) {
+  .sky-avatars { right:6px; bottom:7px; }
+  .sky-avatars button { padding:0 7px; font-size:12px; }
+}
+.sky-tag.is-clickable.is-block {
+  display:grid; place-items:center; min-width:48px; min-height:48px; padding:0;
+  border:0; background:transparent; box-shadow:none; color:white; opacity:1;
+  font:1000 clamp(23px,3.25cqw,36px)/1 system-ui; letter-spacing:-1px;
+  -webkit-text-stroke:0.155em #33213a; paint-order:stroke fill;
+  text-shadow:0 3px #34233b; cursor:pointer;
+}
+.sky-tag.is-block[data-digits="3"] { font-size:clamp(19px,2.6cqw,27px); }
+.sky-tag.is-critter {
+  font-weight:1000; background:none; border:none; box-shadow:none;
+  font-size:clamp(21px,3cqw,32px); color:white; -webkit-text-stroke:0.18em #30253c;
+  paint-order:stroke fill; text-shadow:0 3px #30253c;
+}
+.sky-contracts summary { display:flex; align-items:center; gap:8px; min-height:44px; font-weight:800; cursor:pointer; color:#17385c; }
+.sky-contracts summary::after { content:'⌄'; }
+.sky-contracts[open] summary::after { transform:rotate(180deg); }
+.sky-quest-top b { white-space:nowrap; }
