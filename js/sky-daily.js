@@ -35,7 +35,7 @@
   var pool=[
     ['free','净化 12 个目标',12],['stage','完成 2 座岛',2],['gem','收集 60 颗宝石',60],
     ['goal','踢进 3 球',3],['crate','打开 5 个宝箱',5],['duel','反弹 5 次光球',5],
-    ['wild','发动 2 次狂热',2],['totem','跳上 4 个图腾',4],['boss','击败 1 次巨像',1]
+    ['wild','发动 2 次狂热',2],['totem','跳上 4 个图腾',4],['boss','巨像挑战岛击败 1 次巨像',1]
   ];
   var definitions=new Map(pool.map(function (q) { return [q[0],q]; }));
   function valid(raw) {

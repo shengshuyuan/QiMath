@@ -1,40 +1,51 @@
 /**
  * [INPUT]: 读取 sky-ui 和 sky-duel 的对战阶段及倒计时。
- * [OUTPUT]: 光球入口、护甲、反击窗口和答案键样式。
+ * [OUTPUT]: 光球入口、倒计时、反击窗口、答案锁定与正误标记。
  * [POS]: sky.css 后加载，仅在选中或进入对战时切换操作区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.duel-pace, .duel-clock, .duel-feedback, .duel-answers,
+.duel-pace, .duel-clock, .duel-chain, .duel-feedback, .duel-answers,
 .select-duel .sky-pace-row, .select-duel .sky-key-tip,
 .is-duel .sky-bottom-controls, .is-duel .sky-streak-banner { display: none; }
 #sky-mode-row button[data-sky-mode="duel"] {
-  order: -1; grid-column: 1/-1; display: flex; justify-content: center; gap: 10px;
-  padding: 4px 8px; min-height: 46px; color: #6844bc; background: #f3efff;
-  border-color: #d3c4fc; font-weight: 900; font-size: 15px;
+  grid-column:1/-1; display:flex; align-items:center; justify-content:flex-start; gap:10px;
+  padding:4px 16px 4px 12px; min-height:50px; color:#4e369e; font-size:16px;
+  background:radial-gradient(ellipse at 95% 150%,#d6c5ff 0 25%,transparent 26%),
+    linear-gradient(105deg,#f0eaff,#f7f5ff 60%,#e5dcff);
+  border-color:#c9baf7; box-shadow:0 3px #d4c7fa; font-weight:900;
 }
-#sky-mode-row [data-sky-mode="duel"] span { font-size: 24px; }
-#sky-mode-row [data-sky-mode="duel"]::before {
-  content: 'NEW'; font-size: 10px; color: #fff; background: #e94166;
-  border-radius: 7px; padding: 2px 6px; order: 2; letter-spacing: .06em;
-}
+#sky-mode-row [data-sky-mode="duel"] .sky-emblem { width:38px; height:38px; }
+#sky-mode-row [data-sky-mode="duel"] small { font-size:13px; font-weight:650; margin-left:auto; }
 #sky-mode-row button[data-sky-mode="duel"].is-on {
-  color: white; background: linear-gradient(112deg,#475fe5,#803fd4); border-color: #5830b2;
-  box-shadow: 0 3px #432489, inset 0 2px #ffffff36;
+  color:white; background:linear-gradient(112deg,#3c4dc8,#7839cc); border-color:#502497;
+  box-shadow:0 3px #432489,inset 0 2px #ffffff36;
+}
+#sky-mode-row button[data-sky-mode="duel"].is-on::after { background:#6333ba; }
+@container (max-width:360px) {
+  #sky-mode-row button[data-sky-mode="duel"] { font-size:14px; gap:6px; padding-inline:7px 10px; }
+  #sky-mode-row [data-sky-mode="duel"] small { font-size:11px; }
 }
 .select-duel .duel-pace {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin:11px 0 12px;
 }
 .duel-pace small { grid-column: 1/-1; color: #495a7e; font-size: 13px; }
-.is-duel .sky-progress-pill { background: #211933ed; border: 2px solid #ffffff81; }
+.is-duel .sky-progress-pill {
+  width:min(246px,100%); padding:9px 12px 10px; gap:6px; border-radius:18px;
+  background:linear-gradient(#322659f5,#162448f5); border:2px solid #ffffff94;
+  box-shadow:inset 0 2px #ffffff1c,0 4px #11224047,0 6px 13px #0f25442b;
+}
+.is-duel .sky-beans { width:100%; gap:4px; }
+.is-duel .sky-bean { flex:1; }
 .is-duel .sky-bean { background: linear-gradient(#ff967b,#f02d5a); width: 25px; height: 9px; }
 .is-duel .sky-bean.is-lit { background: #ffffff26; box-shadow: none; transform: none; }
-.is-duel .sky-bean.is-gift::after { display: none; }
-.is-duel .sky-bean.is-gift { background: #ff5473; clip-path:none; margin:0; }
+.is-duel .sky-bean.is-gift::after {
+  content:'◆'; position:absolute; top:50%; right:0; transform:translate(50%,-52%);
+  color:#ffdf62; text-shadow:0 1px 2px #854508; font:900 17px/1 system-ui;
+}
+.is-duel .sky-bean.is-gift { position:relative; z-index:1; overflow:visible; background: #ff5473; clip-path:none; margin:0; }
 .is-duel .duel-clock {
-  display: grid; gap: 6px; align-self:center; width: min(250px,72%); color: white;
-  font-size: 14px; font-weight: 850; z-index: 9; pointer-events: none;
-  background: #192144db; padding: 6px 13px 10px; border-radius: 16px;
-  box-shadow: 0 3px 0 #17214644,inset 0 1px 1px #ffffff6b;
+  display:grid; gap:5px; width:100%; color:white; font-size:13px; font-weight:800;
+  font-variant-numeric:tabular-nums;
 }
 .duel-clock div { display: flex; justify-content: space-between; align-items: center; }
 .duel-clock b { color: #ffe779; font-variant-numeric: tabular-nums; }
@@ -43,7 +54,7 @@
   content: ''; display: block; height: 100%; transform: scaleX(var(--left,1)); transform-origin: left;
   border-radius: inherit; background: linear-gradient(90deg,#ff7937,#ffe357); box-shadow: inset 0 2px #ffffff6e;
 }
-.duel-clock.urgent { background: #94193bf2; }
+.is-duel .sky-progress-pill:has(.urgent) { background:#881737f5; border-color:#ffc7c9; }
 .duel-clock.urgent i::before { background: #ffedf3; }
 .is-duel .sky-hud-bottom { bottom: 4%; gap: 13px; }
 .is-duel .sky-prompt-wrap { position: static; transform: none; width: min(390px,100%); margin: 0; }
@@ -61,16 +72,27 @@
 }
 .duel-answers button:nth-child(2) { --bright:#ac83ff; --base:#7141d6; --edge:#482d93; }
 .duel-answers button:nth-child(3) { --bright:#ffae40; --base:#eb6021; --edge:#a63f0d; }
-.duel-answers kbd { position:absolute; left:8px; top:8px; font:bold 12px system-ui; opacity:.85; }
-.duel-answers button:enabled:hover { transform: translateY(-3px); filter: brightness(1.11); }
+.duel-answers kbd {
+  position:absolute; left:8px; top:8px; font:800 12px/20px system-ui; width:21px;
+  border-radius:6px; background:#13245b60; box-shadow:0 1px #ffffff50;
+}
+.duel-answers b { font-variant-numeric:tabular-nums; }
+.duel-answers button:is(.right,.wrong)::after {
+  content:'✓'; position:absolute; right:-5px; top:-7px; width:23px;
+  border-radius:50%; color:#006545; background:white; font:900 16px/23px system-ui;
+  box-shadow:0 2px 5px #1c23595e; text-shadow:none;
+}
+.duel-answers button.wrong::after { content:'×'; color:#b11638; }
+.is-duel .duel-answers button:focus-visible { outline:3px solid #192668; outline-offset:4px; }
+@media (hover:hover) { .duel-answers button:enabled:hover { transform:translateY(-3px); filter:brightness(1.06); } }
 .duel-answers button:enabled:active { transform: translateY(4px); }
 .duel-answers button:disabled { filter: saturate(.5) brightness(.77); cursor: default; }
 .duel-answers button.right, .duel-answers button.wrong {
-  filter:none; background: #139e70; --edge:#09634b; transform:translateY(-5px) scale(1.04);
+  filter:none; background: #097754; --edge:#09634b; transform:translateY(-5px) scale(1.04);
 }
-.duel-answers button.wrong { background:#e83850; --edge:#862039; }
+.duel-answers button.wrong { background:#be2446; --edge:#862039; }
 .is-duel .duel-feedback:not(:empty) {
-  display: block; position: absolute; z-index: 9; left: 50%; top: 25%;
+  display: block; position: absolute; z-index: 9; left: 50%; top: 21%;
   pointer-events: none; translate: -50% 0; white-space: nowrap;
   font: 1000 clamp(20px,3.3cqw,36px)/1.2 system-ui; color:#ffffb7;
   text-shadow: 0 3px #233562,0 0 9px #231840; -webkit-text-stroke: 5px #233562;
@@ -82,27 +104,21 @@
 @keyframes duel-mark { from { transform:scale(.45) rotate(-8deg); opacity:0; } }
 @keyframes duel-hit { from { box-shadow:inset 0 0 75px 20px var(--flash,#ff204da8); } }
 @media (max-width:680px) {
-  .is-duel .duel-feedback:not(:empty) { top:max(166px,31%); }
   .duel-answers kbd { display:none; }
   .is-duel .duel-answers { gap:8px; }
   .duel-answers button { min-height:52px; padding-inline:3px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .duel-answers button { transition:none; }
+  .sky-shell .duel-answers button { transition:none; transform:none; }
 }
 
 .is-duel .sky-stage::after { content:''; position:absolute; inset:0; pointer-events:none; }
 .is-duel .sky-toast { top: 61%; }
 .is-duel .sky-progress-title { font-size:13px; }
 .is-duel .sky-hint-bar { max-width:100%; }
-.sky-overlay-lobby .sky-setup { padding-block: 13px; }
-.sky-overlay-lobby #sky-mode-row { margin-bottom: 11px; }
-.sky-overlay-lobby .sky-section-label { margin-bottom: 7px; }
-.sky-overlay-lobby .sky-pace-row, .select-duel .duel-pace { margin: 10px 0 12px; }
-.sky-overlay-lobby .sky-cover { height: 27%; }
 @media (max-width: 680px) {
   .sky-overlay-lobby .sky-cover { height: 122px; }
-  .is-duel .duel-clock { font-size:13px; padding-block:5px 7px; }
+  .is-duel .sky-progress-pill { width:min(222px,100%); padding-block:6px 8px; }
   .is-duel .sky-toast { top:57%; }
 }
 @media (max-height: 740px) {
@@ -115,3 +131,63 @@
 .is-duel.duel-crossing :is(.duel-clock,.duel-answers,.duel-feedback,.sky-progress-pill) { display:none; }
 .is-duel.duel-crossing .sky-streak-banner:not([hidden]) { display:block; }
 .is-duel .sky-fb-player, .is-duel .sky-tag.is-fb-emoji { font-size: 44px; }
+
+.is-duel .sky-prompt-card { border-color:#ffda6b; }
+.is-duel .sky-prompt-sub { white-space:normal; color:#405373; line-height:1.32; font-weight:650; }
+.is-duel .duel-clock.urgent b { color:white; }
+.is-duel .duel-clock b { min-width:50px; text-align:right; }
+.is-duel.duel-hit .sky-prompt-card { border-color:#57e6aa; background:#f1fff9; }
+.is-duel.duel-hurt .sky-prompt-card { border-color:#ff8c95; background:#fff4f2; }
+.no-motion .sky-shell .duel-answers button { transform:none; }
+@media (prefers-reduced-motion:reduce) {
+  .sky-shell .sky-deck button, #sky-mode-row button:hover .sky-emblem { translate:none; transform:none; }
+}
+
+/* ---------- 半程战术卡、三连击星标只由命中结果点亮。 ---------- */
+.duel-clock[data-phase="counter"] i::before { background:#59ebdb; }
+.duel-clock[data-phase="danger"] i::before { background:#ff7790; }
+.is-duel .sky-prompt-card { position:relative; padding-top:14px; }
+.is-duel .duel-chain {
+  display:flex; position:absolute; left:50%; top:-13px; translate:-50% 0;
+  gap:4px; padding:2px 9px; border:2px solid #ffe5a1; border-radius:20px;
+  color:#8190b8; font:900 15px/16px system-ui; background:#242e57;
+}
+.duel-chain .lit { color:#ffdb45; text-shadow:0 1px #ad5615,0 0 6px #f99a11; }
+.is-duel .sky-prompt-wrap { gap:18px; }
+@media (max-width:680px) {
+  .is-duel .duel-feedback:not(:empty) { top:max(156px,26%); }
+}
+@media (max-height:625px) and (max-width:680px) {
+  .is-duel .sky-progress-pill { gap:4px; padding:4px 10px 6px; }
+  .is-duel .sky-hud-bottom { gap:8px; bottom:13px; }
+  .is-duel .sky-prompt-card { padding-block:9px 4px; }
+  .is-duel .duel-answers button { min-height:46px; }
+}
+
+@media (min-width:681px) {
+  .is-duel .sky-hud-row1 { display:grid; grid-template-columns:1fr auto 1fr; align-items:start; }
+  .is-duel .sky-hearts { justify-self:start; }
+  .is-duel .sky-hud-right { justify-self:end; }
+}
+.no-motion .sky-shell .sky-deck button, .no-motion #sky-mode-row button:hover .sky-emblem { translate:none; transform:none; }
+
+.is-duel .duel-chain::before {content:'连击';color:#fff;font-size:11px;white-space:nowrap}
+.select-duel #sky-btn-start {display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;gap:2px;padding-block:6px}
+.select-duel #sky-btn-start small {font-size:12px;font-weight:800;letter-spacing:0}
+.is-duel .sky-supply small {display:inline-block;background:#d7edff;border-radius:20px;padding:5px 14px;color:#154b80}
+.is-duel .sky-supply h3 {margin-top:10px;font-size:clamp(19px,4vw,24px)}
+.is-duel .sky-gifts button {gap:8px;padding:14px 8px;justify-content:flex-start}
+.is-duel .sky-gifts button:last-child {
+  background:radial-gradient(ellipse at 50% 25%,#fffdf5,#ffe29c 68%,#ffcb63);
+  color:#80360a;border-color:#ffa82f;box-shadow:0 5px #ce6919,inset 0 2px white;
+}
+.is-duel .sky-gifts span {line-height:1.45;text-wrap:balance}
+.is-duel .sky-gifts svg {height:clamp(54px,12vh,90px)}
+.is-duel .is-practice.sky-prompt-card {border-color:#85e6ff;background:#eefbff}
+.is-duel .duel-replay {grid-column:1/-1;color:#115487;background:#ddf4ff}
+.is-duel .duel-feedback:not(:empty) {text-align:center;white-space:nowrap;font-size:clamp(18px,4vw,32px)}
+@media(max-height:490px){
+  .is-duel .sky-gifts {margin-top:8px}
+  .is-duel .sky-gifts button {gap:3px;padding-block:6px}
+  .is-duel .sky-supply p {margin-top:10px}
+}

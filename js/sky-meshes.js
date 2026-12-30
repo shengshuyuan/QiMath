@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 THREE、MT.skyExplorer、MT.skyDragonParts、MT.skyCastParts 与浏览器纹理接口。
+ * [INPUT]: 依赖 THREE、MT.skyExplorer、MT.skyScoutParts、MT.skyDragonParts、MT.skyCastParts 与浏览器纹理接口。
  * [OUTPUT]: 提供 MT.skyMeshes 网格解码、两种角色的共用装备、怪物下颌、眉弓和表情关节与资源释放函数。
  * [POS]: 构造角色、道具和彩虹桥。渲染器驱动桥面伸展。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -192,7 +192,7 @@
 
   function makePlayer(hatId, avatar) {
     var T=window.THREE, oval=clayParts(), gold=0xffad20;
-    var rig=avatar==='scout' ? MT.skyExplorer.build(hatId) : dragonRig(oval);
+    var rig=avatar==='scout' && MT.skyScoutParts ? MT.skyExplorer.build(hatId,modelParts) : dragonRig(oval);
     var head=rig.head, p=rig.root;
     // 头饰沿用营地存档标识。
     if (hatId === 'astro') {

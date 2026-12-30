@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 使用本地 THREE 的缓冲几何体与角色头饰标识。
- * [OUTPUT]: MT.skyExplorer.build 生成红帽探险家。rounded 生成圆角道具。
+ * [INPUT]: 读取 THREE、MT.skyScoutParts 与 sky-meshes 注入的网格解码器。
+ * [OUTPUT]: MT.skyExplorer.build 装配 Blender 头模、眼睑和背带裤。rounded 生成圆角道具。
  * [POS]: 与小龙共享肩、髋、眼睑和装备接口。按活动关节合并静态零件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,8 +8,9 @@
   'use strict';
 
   // 把立方体各面的采样点推到圆角表面。平面与弧面共用切线。
-  function rounded(w,h,d,rad) {
-    var T=window.THREE, g=new T.BoxGeometry(w,h,d,8,8,8);
+  function rounded(w,h,d,rad,segments) {
+    var steps=segments || 8;
+    var T=window.THREE, g=new T.BoxGeometry(w,h,d,steps,steps,steps);
     var p=g.attributes.position, n=g.attributes.normal;
     var a=new T.Vector3(), b=new T.Vector3(), limit=new T.Vector3(w/2-rad,h/2-rad,d/2-rad);
     var low=limit.clone().negate();
@@ -24,13 +25,13 @@
     return g;
   }
 
-  function build(hat) {
+  function build(hat,modelParts) {
     var T=window.THREE, root=new T.Group(), sets=new Map();
-    var ball=new T.SphereGeometry(1,16,12);
+    var ball=new T.SphereGeometry(1,12,9);
     var material=new T.MeshStandardMaterial({vertexColors:true,roughness:0.62});
     var matrix=new T.Matrix4(), normal=new T.Matrix3(), point=new T.Vector3(), q=new T.Quaternion();
-    var red=0xf62932, cherry=0xa51229, cream=0xfff8e6, skin=0xffb77d, ink=0x291a2c;
-    var hair=0x52272a, honey=0xffaf16, blue=0x1376ea, navy=0x152f69, sea=0x16ccd6;
+    var red=0xf62932, cream=0xffefd3, skin=0xffae73;
+    var hair=0x5a2919, honey=0xffaf26, blue=0x1b68cf, navy=0x143881, sea=0x27d6ff;
     function joint(parent,x,y,z) {
       var node=new T.Group();
       parent.add(node);
@@ -52,76 +53,67 @@
         var light=0.89+point.y*0.105;
         batch.c.push(rgb.r*light,rgb.g*light,rgb.b*light);
       }
-      var index=g.index.array;
-      for (var j=0;j<index.length;j++) batch.i.push(index[j]+off);
+      var index=g.index && g.index.array;
+      var count=index ? index.length : pos.count;
+      for (var j=0;j<count;j++) batch.i.push((index ? index[j] : j)+off);
       if (geo) geo.dispose();
     }
     function box(node,col,x,y,z,w,h,d,r,rz) {
-      shape(node,col,x,y,z,1,1,1,rz,0,0,rounded(w,h,d,r));
+      shape(node,col,x,y,z,1,1,1,rz,0,0,rounded(w,h,d,r,6));
     }
-    var body=joint(root,0,0,0), head=joint(body,0,1.77,-0.025);
+    var body=joint(root,0,0,0), head=joint(body,0,1.79,-0.025);
     var pack=joint(body,0,0.9,0.32), scarf=joint(body,0.25,1.24,0.24);
     var eyes=[], arms=[], legs=[];
-    box(body,blue,0,0.92,0,0.79,0.84,0.59,0.235);
-    box(body,navy,0,0.58,0,0.74,0.34,0.56,0.14);
-    box(body,cream,0,0.93,-0.296,0.042,0.52,0.028,0.012);
-    shape(body,honey,0,1.22,0,0.49,0.155,0.4);
-    shape(scarf,0xff7421,0.14,-0.08,0.25,0.13,0.065,0.37,0,0.34,0.45);
-    box(pack,0x783726,0,0,0.06,0.75,0.76,0.36,0.14);
-    box(pack,0xcf6827,0,-0.04,0.19,0.68,0.53,0.24,0.1);
-    box(pack,0xffab32,0,0.12,0.25,0.71,0.29,0.2,0.09);
-    box(pack,0x84452e,0,-0.02,0.36,0.16,0.21,0.046,0.02);
-    box(pack,0xffdc54,0,-0.03,0.39,0.105,0.096,0.03,0.012);
-    shape(pack,sea,0,0.38,0.07,0.5,0.11,0.135);
-    // 圆脸、发尾、眉弓、双层瞳孔和独立眼部高光。
-    shape(head,hair,0,0.06,0.097,0.742,0.692,0.69);
-    box(head,skin,0,0,-0.097,1.335,1.18,1.155,0.47);
-    shape(head,0x6a2031,0,-0.203,-0.664,0.145,0.098,0.029);
-    shape(head,0xff776a,0,-0.25,-0.687,0.088,0.041,0.014);
-    shape(head,skin,0,-0.078,-0.674,0.068,0.053,0.053);
-    [-1,1].forEach(function (s) {
-      var eye=joint(head,s*0.282,0.015,-0.642);
+    var attach=modelParts(MT.skyScoutParts);
+    ['face','hair','smile'].forEach(function (name) { attach(head,name); });
+    if (hat==='redcap') {
+      attach(head,'cap');
+    } else {
+      // 摘下红帽后用完整的头发承托营地头饰。
+      shape(head,hair,0,0.39,0.05,0.645,0.451,0.661);
+    }
+    // 亚麻短袖、牛仔背带裤与橙色领巾。
+    box(body,cream,0,0.95,0,0.74,0.70,0.57,0.23);
+    box(body,navy,0,0.643,0,0.755,0.43,0.57,0.15);
+    box(body,blue,0,0.884,-0.246,0.544,0.42,0.132,0.061);
+    box(body,0x397fdb,0,0.827,-0.31,0.32,0.174,0.05,0.024);
+    shape(body,0xfa5909,0,1.23,0,0.48,0.125,0.409);
+    shape(body,0xff8314,0,1.19,-0.311,0.244,0.138,0.103);
+    shape(scarf,0xff660c,0.157,-0.08,0.27,0.105,0.064,0.38,0,0.4,0.45);
+    shape(scarf,0xff8416,0.29,-0.017,0.18,0.109,0.063,0.323,0,0.28,0.95);
+    // 背面在俯视镜头中常驻，云翼轮廓和搭扣用独立色块保留。
+    box(pack,0x65291a,0,-0.018,0.076,0.719,0.69,0.377,0.14);
+    box(pack,0x9e441f,0,-0.05,0.20,0.673,0.573,0.23,0.108);
+    box(pack,0xc1652d,0,0.101,0.242,0.711,0.322,0.198,0.092);
+    box(pack,0x713024,0,-0.107,0.333,0.157,0.212,0.05,0.02);
+    box(pack,honey,0,-0.074,0.37,0.116,0.098,0.031,0.014);
+    shape(pack,cream,0,0.107,0.361,0.097,0.089,0.039);
+    shape(pack,sea,-0.358,-0.079,0.246,0.056,0.094,0.045,-0.12,0,0,new T.OctahedronGeometry(1));
+    [-1,1].forEach(function (s,i) {
+      var eye=joint(head,s*0.236,-0.011,-0.61);
       eyes.push(eye);
-      shape(eye,cream,0,0,0,0.139,0.176,0.066);
-      shape(eye,ink,-s*0.008,0,-0.04,0.112,0.15,0.061);
-      shape(eye,0x99492d,-s*0.009,-0.072,-0.088,0.063,0.039,0.012);
-      shape(eye,0xffffff,0.034,0.072,-0.091,0.039,0.041,0.015);
-      shape(head,hair,s*0.289,0.228,-0.605,0.121,0.036,0.034,-s*0.15);
-      shape(head,0xff8265,s*0.437,-0.133,-0.612,0.107,0.049,0.026,0,0,-s*0.47);
-      shape(head,skin,s*0.66,-0.074,-0.047,0.137,0.186,0.117);
-      shape(head,0xe97752,s*0.724,-0.072,-0.122,0.056,0.092,0.05);
-      shape(head,hair,s*0.6,0.18,-0.29,0.12,0.298,0.153,s*0.21);
-      for (var k=0;k<4;k++) {
-        var a=0.2+k*0.41;
-        shape(head,k%2 ? 0x663029 : hair,s*0.60*Math.sin(a),-0.082,0.135+0.527*Math.cos(a),
-          0.176,0.404,0.185,s*(0.25-k*0.08));
-      }
-      shape(head,hair,s*0.332,0.381,-0.494,0.271,0.127,0.118,s*0.51);
-      shape(body,0x934629,s*0.306,0.974,-0.224,0.069,0.297,0.065,-s*0.13);
-      box(body,honey,s*0.298,0.923,-0.278,0.134,0.091,0.062,0.024);
-      box(pack,0x673527,s*0.258,0.38,0.07,0.074,0.239,0.29,0.032);
+      attach(eye,'eye'+i+'Gloss',-eye.position.x,-eye.position.y,-eye.position.z);
+      shape(pack,cream,s*0.083,0.083,0.35,0.067,0.06,0.04);
+      shape(pack,cream,s*0.172,0.137,0.343,0.094,0.035,0.033,s*0.58);
+      shape(pack,cream,s*0.165,0.08,0.345,0.066,0.026,0.026,s*0.38);
+      shape(body,0x8a4026,s*0.322,1.029,-0.19,0.059,0.243,0.095,-s*0.105);
+      box(body,blue,s*0.204,1.108,-0.262,0.119,0.273,0.086,0.039,-s*0.16);
+      shape(body,honey,s*0.203,1.02,-0.322,0.052,0.055,0.028);
       var arm=joint(body,s*0.428,1.1,0), leg=joint(root,s*0.199,0.583,0);
       arms.push(arm); legs.push(leg);
-      shape(arm,blue,s*0.074,-0.152,0,0.178,0.296,0.18,s*0.22);
-      shape(arm,cream,s*0.105,-0.327,-0.035,0.174,0.091,0.176);
-      shape(arm,skin,s*0.114,-0.43,-0.073,0.158,0.173,0.17);
-      shape(arm,skin,s*0.034,-0.41,-0.196,0.084,0.104,0.081);
-      shape(leg,navy,0,-0.162,0,0.174,0.268,0.179);
-      shape(leg,cream,0,-0.323,0,0.158,0.121,0.16);
+      shape(arm,cream,s*0.045,-0.106,0,0.172,0.211,0.183,s*0.25);
+      shape(arm,skin,s*0.102,-0.317,-0.029,0.125,0.237,0.129,s*0.118);
+      shape(arm,skin,s*0.119,-0.481,-0.077,0.151,0.154,0.161);
+      shape(arm,skin,s*0.039,-0.452,-0.185,0.076,0.103,0.078);
+      shape(leg,navy,0,-0.126,0,0.193,0.26,0.192);
+      shape(leg,0x5586c7,0,-0.269,0,0.195,0.086,0.189);
       box(leg,red,0,-0.415,-0.061,0.37,0.26,0.527,0.122);
       box(leg,cream,0,-0.522,-0.061,0.395,0.113,0.548,0.05);
-      box(leg,honey,0,-0.33,-0.153,0.284,0.083,0.127,0.04);
+      shape(leg,cream,0,-0.403,-0.254,0.164,0.089,0.091);
+      shape(leg,cream,0,-0.327,-0.145,0.153,0.045,0.065);
     });
-    if (hat==='redcap') {
-      shape(head,red,0,0.505,0.02,0.797,0.541,0.772);
-      shape(head,cherry,0,0.415,0,0.799,0.163,0.777);
-      shape(head,red,0,0.437,-0.487,0.746,0.103,0.684,0,0.072);
-      shape(head,cherry,0,1.045,0.02,0.092,0.052,0.092);
-      shape(head,cream,0,0.681,-0.707,0.192,0.177,0.045,0,-0.31);
-      box(head,0xff9414,0,0.68,-0.756,0.185,0.185,0.046,0.021,Math.PI/4);
-      box(head,0xffba34,0,0.444,0.779,0.263,0.085,0.053,0.02);
-    }
     sets.forEach(function (data,node) {
+      if (!data.p.length) return;
       var geo=new T.BufferGeometry();
       ['position','normal','color'].forEach(function (key,i) {
         geo.setAttribute(key,new T.Float32BufferAttribute([data.p,data.n,data.c][i],3));

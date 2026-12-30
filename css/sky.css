@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取全局设计令牌与大厅、云海插画。
- * [OUTPUT]: 定义冒险入口、大厅、角色切换、数字方块、装备卡、跳跃提示、命中反馈、过岛云光和营地布局。
+ * [OUTPUT]: 定义冒险入口、大厅玩法图标、按压与焦点、角色切换、数字方块、装备卡、跳跃提示、命中反馈、过岛云光和营地布局。
  * [POS]: 与 sky-ui.js 的视图结构对应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -235,7 +235,14 @@
 }
 .sky-card-btn.is-hint { background: #fef08a; color: #854d0e; }
 
-.sky-prompt-main { text-align: center; flex: 1; min-width: 0; }
+.sky-prompt-main {
+  flex:1; min-width:0; font:inherit; cursor:pointer; border:none; border-radius:10px;
+  background:transparent; padding:0; color:inherit; text-align:center;
+}
+.sky-prompt-main:disabled, .is-duel .sky-prompt-card { opacity:1; cursor:default; }
+.sky-prompt-main span { display:block; }
+.sky-prompt-main[aria-expanded="true"] { background:#fff0be; }
+.sky-prompt-main:enabled:hover .sky-prompt-expr { color:#1858ae; }
 .sky-prompt-expr {
   font-family: var(--font-num, ui-rounded, system-ui, sans-serif);
   font-size: clamp(22px, 3.4vw, 30px); font-weight: 900; color: #0f172a;
@@ -328,7 +335,7 @@
 
 .sky-overlay {
   position: absolute; inset: 0; z-index: 20;
-  background: rgba(15, 23, 42, 0.32); backdrop-filter: blur(3px);
+  background: #10255380; backdrop-filter: blur(5px);
   display: flex; align-items: center; justify-content: center;
   padding: 14px; overflow-y: auto;
 }
@@ -376,10 +383,11 @@
 .sky-lobby-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .sky-start-btn {
-  flex: 1; min-height: 48px; font-size: 16px; font-weight: 800;
-  color: #ffffff !important; border: none !important;
-  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%) !important;
-  border-bottom: 4px solid #0369a1 !important;
+  flex: 1; min-height: 50px; font-size: 17px; font-weight: 900;
+  color: #523307 !important; border: 1px solid #ffcb35 !important;
+  background: linear-gradient(#ffec85,#ffcb31) !important;
+  border-bottom: 4px solid #d88c10 !important;
+  box-shadow: inset 0 2px #fff9bc, 0 3px #be6d1426;
   border-radius: 14px;
 }
 .sky-start-btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -459,7 +467,10 @@
   box-shadow: 0 0 0 4px #ffb821, 0 0 15px #fff597, inset 0 -5px #08163635;
 }
 .sky-act-btn:active, .sky-card-btn:active { transform: translateY(2px); box-shadow: inset 0 2px 6px #162c6640; }
-.sky-shell button:focus-visible { outline: 3px solid #ffe16b; outline-offset: 3px; }
+.sky-shell :is(button,summary):focus-visible { outline:3px solid #ffdf50; outline-offset:2px; }
+.sky-shell .sky-overlay :is(button,summary):focus-visible { outline:3px solid #174fbd; outline-offset:2px; }
+.sky-shell .sky-cover button:focus-visible { outline-color:#ffe16b; }
+.sky-shell:focus, #sky-modal:focus { outline:none; }
 .sky-tag.is-clickable:active { filter: brightness(1.2); }
 .sky-toast { pointer-events: none; width: max-content; border-radius: 14px; }
 @media (prefers-reduced-motion: reduce) {
@@ -497,54 +508,87 @@
 /* ---------- 冒险大厅 ---------- */
 .sky-shell:has(.sky-overlay:not([hidden])) { touch-action: pan-y; }
 .sky-overlay-lobby {
-  display: block; padding: 0; background: white; backdrop-filter: none;
+  display: flex; flex-direction:column; justify-content:flex-start; align-items:stretch; padding: 0; background: white; backdrop-filter: none;
   color: #182e52; container-type: inline-size;
 }
-.sky-cover { height: 31%; min-height: 155px; }
+.sky-cover { flex-shrink:0; height: 27%; min-height: 148px; }
 #sky-btn-back-home {
   padding: 0 14px; min-height: 44px; border-radius: 24px; color: #fff;
   font-size: 14px; font-weight: 700; cursor: pointer;
   background: #103c8199; border: 1px solid #ffffff70;
 }
 #sky-btn-back-home:hover { background: #123c80; }
-.sky-deck { display: grid; grid-template-columns: 2.1fr 1fr; min-height: 69%; }
-.sky-setup, .sky-record { padding: 22px 2.6cqw; }
-.sky-record { background: #f2f7ff; padding-inline: 2cqw; }
-.sky-deck .sky-section-label { font-size: 17px; color: #162f55; margin-bottom: 10px; }
+.sky-deck { display: grid; grid-template-columns:minmax(0,2.1fr) minmax(0,1fr); flex:1 0 auto; }
+.sky-setup, .sky-record { padding: 16px 2.4cqw; min-width:0; }
+.sky-record { background:linear-gradient(#edf5ff,#f6faff); padding-inline: 2cqw; border-left:1px solid #dae8f8; }
+.sky-deck .sky-section-label {
+  display:flex; align-items:center; gap:8px; font-size:17px; color:#162f55; margin-bottom:8px;
+}
+.sky-deck .sky-section-label::before {
+  content:""; width:5px; height:16px; border-radius:6px; background:#3083f9;
+}
+.sky-deck .sky-section-label :is(small,span) {
+  margin-left:auto; color:#526b8d; font-size:12px; font-weight:650;
+}
 .sky-deck .sky-pill-row, .sky-deck .sky-pace-row {
   display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px;
 }
 .sky-deck .sky-pill {
   border: 2px solid #e0e7f2; border-radius: 13px; padding: 4px 1px;
-  font-size: 14px; color: #405472; box-shadow: 0 2px #e0e7f2;
+  font-size: 14px; color: #354e73; box-shadow: 0 2px #dfe8f5;
+  transition:background-color .16s, border-color .16s, box-shadow .16s, translate .12s;
 }
-.sky-deck .sky-pill:hover { border-color: #96baf7; }
+@media (hover:hover) {
+  .sky-deck .sky-pill:hover { border-color:#89b7fa; translate:0 -2px; }
+  #sky-mode-row button:hover .sky-emblem { transform:rotate(-6deg) scale(1.09); }
+  .sky-avatars button:hover { background-color:#ffffff24; }
+}
 .sky-deck .sky-pill.is-on {
   background: #e9f4ff; border-color: #287bf6; color: #1156bd; box-shadow: 0 2px #287bf6;
 }
-#sky-mode-row { margin-bottom: 18px; }
-#sky-mode-row button { display: grid; place-items: center; gap: 5px; padding: 12px 0; font-size: 13px; }
-#sky-mode-row span { font-size: 34px; line-height: 1.2; filter: drop-shadow(0 3px 2px #23447325); }
-#sky-mode-row button.is-on { position: relative; }
+#sky-mode-row { margin-bottom:14px; gap:10px 8px; }
+#sky-mode-row button {
+  display:grid; place-items:center; gap:4px; padding:8px 0; font-size:13px; position:relative;
+  background-image:linear-gradient(180deg,var(--hue,#eff7ff),transparent 90%);
+}
+#sky-mode-row [data-sky-mode="auto"] { --hue:#d9f5ff; }
+#sky-mode-row [data-sky-mode="critter"] { --hue:#f1e6ff; }
+#sky-mode-row [data-sky-mode="soccer"] { --hue:#d9f9ed; }
+#sky-mode-row [data-sky-mode="crate"] { --hue:#fff1d6; }
+#sky-mode-row [data-sky-mode="totem"] { --hue:#e4f8cf; }
+#sky-mode-row [data-sky-mode="boss"] { --hue:#ffebeb; }
+.sky-emblem { width:42px; height:42px; filter:drop-shadow(0 3px 1px #1a487225); transition:transform .16s; }
 #sky-mode-row button.is-on::after {
-  content: '✓'; position: absolute; top: -6px; right: -4px; color: white;
-  background: #287bf6; width: 20px; line-height: 20px; border-radius: 50%;
+  content: ''; position: absolute; top: -6px; right: -4px;
+  background: #2175ef; width:20px; height:20px; border-radius:50%;
+  box-shadow:0 0 0 2px white;
 }
-.sky-deck .sky-pace-row { grid-template-columns: 1fr 1fr; margin: 16px 0 20px; }
-.sky-deck .sky-key-tip { text-align: center; margin-top: 12px; }
-#sky-btn-start {
-  background: linear-gradient(#ffe875,#ffcb36) !important; color: #51320a !important;
-  border-bottom-color: #df9316 !important; font-size: 20px; min-height: 56px;
+#sky-mode-row button.is-on::before {
+  content:''; position:absolute; z-index:1; top:-1px; right:2px; width:6px; height:9px;
+  border:solid white; border-width:0 2px 2px 0; transform:rotate(45deg);
 }
+.sky-deck .sky-pace-row { grid-template-columns:1fr 1fr; margin:11px 0 14px; }
+.sky-deck .sky-key-tip { text-align:center; margin-top:12px; color:#506787; }
+.sky-key-tip kbd { border:1px solid #cddced; border-bottom-width:2px; border-radius:5px; font:700 11px system-ui; padding:1px 5px; }
+#sky-btn-start { font-size:20px; min-height:54px; }
+#sky-btn-camp { color:#1c477d; background:#f7fbff; border:2px solid #d5e3f4; font-size:15px; }
 .sky-record .sky-stats-strip { grid-template-columns: 1fr 1fr; margin-bottom: 18px; }
-.sky-record .sky-stat-chip { background: white; border: none; padding: 9px 12px; }
+.sky-record .sky-stat-chip { background:white; border:1px solid #dfebfb; padding:9px 12px; box-shadow:0 2px #dae8f699; }
 .sky-record .sky-stat-chip span { font-size: 12px; color: #546783; }
 .sky-record .sky-stat-chip b { color: #163762; font-size: 15px; }
 .sky-record .sky-quest-list { grid-template-columns: 1fr; gap: 14px; }
 .sky-record .sky-quest-item { padding: 0; background: none; border: 0; gap: 7px; }
 .sky-record .sky-quest-top { color: #354b6c; font-size: 13px; }
 .sky-record .sky-quest-bar { background: #dae6f6; }
-.sky-record .sky-quest-bar i { background: #2d86fa; }
+.sky-record .sky-quest-bar i { background:linear-gradient(90deg,#2273ee,#49baff); }
+.sky-record .is-complete .sky-quest-bar i { background:#1db594; }
+.sky-record .is-complete b { color:#00755d; }
+.sky-contracts { border-top:1px solid #d5e5f7; margin-top:14px; }
+.sky-contracts[open] { padding-bottom:6px; }
+.sky-record .sky-quest-item { gap:6px; }
+.sky-record .sky-quest-top { font-variant-numeric:tabular-nums; }
+.sky-record .sky-quest-bar { height:7px; }
+.sky-record .sky-quest-top span { overflow-wrap:anywhere; }
 .sky-modal-card h3 { margin: 4px 0; font-size: 24px; color: #163762; }
 .sky-modal-card .sky-stat-chip { background: #eff6ff; border: none; }
 @container (max-width: 850px) {
@@ -555,8 +599,13 @@
 @container (max-width: 550px) {
   .sky-deck .sky-pill-row { grid-template-columns: repeat(3,1fr); }
   #sky-mode-row button { padding: 6px 0; gap: 2px; }
-  #sky-mode-row span { font-size: 26px; }
+  .sky-emblem { width:32px; height:32px; }
   .sky-deck .sky-pill { font-size: 13px; }
+  .sky-setup { padding:13px 14px 16px; }
+  .sky-record { border:none; }
+  .sky-deck .sky-section-label { font-size:16px; }
+  .sky-deck .sky-pace-row { gap:6px; }
+  #sky-mode-row { gap:9px 7px; }
   .sky-deck .sky-key-tip, .sky-cover p { display: none; }
   .sky-cover { height: 128px; min-height: 0;  }
   .sky-cover::before { aspect-ratio: 3; max-width: 110%; background-position: 68% center; mask-image: linear-gradient(90deg,transparent 28%,#000 62%); }
@@ -589,10 +638,12 @@
 }
 .sky-prompt-card.is-solved { border-color: #45e29d; background: #effff4; }
 .sky-prompt-card.is-solved .sky-prompt-expr { color: #05704c; }
-.sky-streak-banner, .sky-hint-bar, .sky-keypad, .sky-modal-card, .sky-pill.is-on {
+.sky-streak-banner, .sky-hint-bar, .sky-keypad, .sky-modal-card {
   animation: skyArrive 210ms cubic-bezier(.18,.78,.25,1.25);
 }
-.sky-kp-btn:active, .sky-pill:active { scale: .94; }
+.sky-kp-btn:active { scale:.94; }
+.sky-deck .sky-pill:active, .sky-avatars button:active, .sky-icon-btn:active { translate:0 2px; }
+.sky-shell .sky-start-btn:enabled:active { transform:translateY(3px); box-shadow:none; }
 @keyframes skyArrive {
   from { opacity: .25; translate: 0 7px; scale: .91; }
   to { opacity: 1; translate: 0 0; scale: 1; }
@@ -677,3 +728,65 @@
 .sky-contracts summary::after { content:'⌄'; }
 .sky-contracts[open] summary::after { transform:rotate(180deg); }
 .sky-quest-top b { white-space:nowrap; }
+
+/* ---------- 暂停和结算共用横幅。开箱和半程选择保留各自的内容尺寸。 ---------- */
+.sky-modal-card:has(.sky-panel-title) {
+  max-width:480px; padding:0 20px 20px; border:0; background:#fff; gap:16px;
+  box-shadow:0 6px #c2dcff,0 22px 52px #091e5266; overscroll-behavior:contain;
+}
+.sky-modal-card .sky-panel-title {
+  margin:0 -20px; padding:28px 20px; color:white; font-size:23px; line-height:1.2;
+  background:linear-gradient(90deg,#114ead 14%,#1467ccd9 39%,transparent 77%),url(sky.webp) right 26% / auto 145% no-repeat #1475dc;
+  text-shadow:0 2px 4px #12296a55;
+}
+.sky-modal-sub { text-align:center; color:#355074; font-weight:750; margin:2px 0; }
+.sky-modal-card:has(.sky-panel-title) .sky-lobby-actions {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+}
+.sky-modal-card:has(.sky-panel-title) .sky-start-btn { grid-column:1/-1; }
+.sky-modal-card .sky-stat-chip { padding:10px; }
+.sky-modal-card .sky-stat-chip span { color:#47618a; font-size:12px; }
+.sky-modal-card .sky-stats-strip { grid-template-columns:1fr 1fr; }
+.sky-modal-card .sky-notes { overflow-wrap:anywhere; }
+#sky-camp .sky-lobby-head { position:sticky; top:-16px; z-index:1; background:#fff; margin:-16px -18px 0; padding:12px 16px; border-bottom:1px solid #deebfa; }
+#sky-camp .sky-lobby-head h3 { font-size:17px; margin:0; }
+#sky-camp-close { flex-shrink:0; }
+#sky-camp .sky-lobby-card { scroll-padding-top:70px; }
+.sky-modal-card:has(#sky-end-lobby) .sky-lobby-actions {
+  position:sticky; bottom:-20px; padding:10px 0 18px; margin:-6px 0 -18px;
+  background:#fff; box-shadow:0 -8px 12px -9px #36608e3b;
+}
+.sky-modal-card .sky-note-row + .sky-note-row { border-top:1px solid #dde7f4; padding-top:6px; }
+@container (max-width:340px) {
+  .sky-setup { padding-inline:9px; }
+  .sky-deck .sky-pace-row .sky-pill { font-size:12px; }
+  #sky-btn-camp { font-size:13px; }
+  #sky-mode-tip { font-size:11px; }
+}
+@media (max-width:420px) {
+  .sky-modal-card .sky-panel-title { font-size:20px; padding:23px 16px; }
+  .sky-modal-card .sky-stat-chip b { font-size:14px; }
+  #sky-camp .sky-shop-grid { grid-template-columns:minmax(0,1fr); }
+}
+
+/* ---------- 矮屏开局操作跟随设置区域，滚入记录区后让出空间。 ---------- */
+@media (max-height:805px) {
+  .sky-setup .sky-lobby-actions {
+    position:sticky; bottom:0; z-index:3; padding:9px 0 10px; margin-block:-6px;
+    background:#fff; box-shadow:0 -8px 12px -9px #36608e3b;
+  }
+}
+@media (max-height:610px) and (max-width:680px) {
+  .sky-shell:not(.is-embedded) { min-height:445px; height:calc(100svh - 90px); }
+}
+.sky-shell button { -webkit-tap-highlight-color:transparent; }
+.sky-shell .sky-setup button { scroll-margin-block:9px 80px; }
+.sky-shell .sky-kp-btn.is-ok { background:#087956; border-color:#036344; }
+.sky-shell .sky-kp-btn { box-shadow:0 2px #1b386720; }
+.sky-shell .sky-kp-btn:active { box-shadow:none; }
+.sky-shell .sky-keypad { max-width:calc(100% - 24px); }
+.sky-shell .sky-kp-val { font-variant-numeric:tabular-nums; }
+@container (width <= 340px) or (851px <= width <= 1000px) {
+  .sky-record .sky-stat-chip { padding-inline:8px; }
+  .sky-record .sky-stat-chip b { font-size:13px; }
+}

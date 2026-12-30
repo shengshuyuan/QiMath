@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取 sky-duel 的回合、sky-renderer 的场景与 sky-motion 的关节。
- * [OUTPUT]: MT.skyDuelArt 创建光球、护盾、拖尾，驱动双人动作与战斗镜头。
+ * [INPUT]: 读取 sky-duel 的触盾与命中时刻、sky-renderer 的场景与 sky-motion 的关节。
+ * [OUTPUT]: MT.skyDuelArt 创建光球、护盾、拖尾、战术预告与专属反击，驱动双人动作与战斗镜头。
  * [POS]: 所有新增物体挂在 modeGroup。换岛或重开时由渲染器统一释放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,10 @@
   function clamp(t) { return Math.max(0,Math.min(1,t)); }
   function ease(t) { t = clamp(t); return t*t*(3-2*t); }
   function arc(t) { return Math.sin(Math.PI*clamp(t)); }
+
+  function beat(t,peak,end) {
+    return t<peak ? ease(t/peak) : 1-ease((t-peak)/(end-peak));
+  }
 
   function build(r,enemy) {
     var boss = enemy===2;
@@ -73,11 +77,11 @@
   }
 
   function hit(r,turn,quiet) {
-    if (!r.webgl || quiet) return;
+    if (!r.webgl || quiet || turn.practice) return;
     var x = turn.correct ? 2.66 : -2.66;
-    var color = turn.correct ? (turn.combo ? gold : ice) : hot;
+    var color = turn.blocked ? ice : turn.special ? gold : turn.correct ? (turn.combo ? gold : ice) : hot;
     if (turn.correct) r.celebrate(x,0,false);
-    r.burstParticles(x,1.42,0,color,turn.combo ? 26 : 14);
+    r.burstParticles(x,1.42,0,color,turn.special ? 36 : turn.combo ? 26 : 14);
     r.burstParticles(x,1.48,0,0xfffbd4,9);
   }
 
@@ -88,25 +92,32 @@
     var height = 1.62+0.45*arc(progress)-0.24*progress;
     if (quiet) { pos.set(0,1.89,0); return; }
     if (t<=0) { pos.set(origin,height,0.23); return; }
-    if (turn.correct && t>0.18) {
-      var u = clamp((t-0.18)/(turn.impactAt-0.18));
+    if (turn.correct && t>turn.guardAt) {
+      var u = clamp((t-turn.guardAt)/(turn.impactAt-turn.guardAt));
       pos.set(-1.57+4.24*u,1.55+arc(u)*(turn.combo ? 0.82 : 0.3),0.42-u*0.62);
     } else {
-      var v = ease(t/(turn.correct ? 0.18 : turn.impactAt));
-      pos.set(origin+((turn.correct ? -1.57 : -2.67)-origin)*v,
+      var v = ease(t/(turn.correct ? turn.guardAt : turn.impactAt));
+      pos.set(origin+((turn.blocked ? -1.58 : turn.correct ? -1.57 : -2.67)-origin)*v,
         height+(1.55-height)*v+0.2*arc(v),0.23+v*0.19);
     }
   }
 
   function spell(v,t,quiet) {
     var d = v.turn, a = d.age, contact = a-d.impactAt;
-    var back = d.correct && a>=0.18;
-    var color = back ? (d.combo ? gold : ice) : hot;
+    var back = d.correct && a>=d.guardAt;
+    var preview=d.telegraph && contact>=0;
+    var flare=preview && v.enemy===1;
+    var color = d.blocked ? ice : back ? (d.special || d.combo ? gold : ice) : hot;
+    if (flare) color=hot;
     var charge = 1-d.left/d.limit;
-    v.orb.visible = contact < 0;
+    v.orb.visible = contact < 0 || flare;
     path(v.orb.position,a,d,quiet);
     v.orb.scale.setScalar((back ? (d.combo ? 1.53 : 1.1) : 0.63+0.48*charge) +
       (quiet ? 0 : 0.048*Math.sin(t*8)));
+    if (flare) {
+      v.orb.position.set(2.05,2.6,0.62);
+      v.orb.scale.setScalar(quiet ? 1 : 1.48*ease(contact/0.55));
+    } else if (back && d.special) v.orb.scale.multiplyScalar(1.28);
     v.glow.material.color.setHex(color);
     v.shell.material.color.setHex(color);
     v.orbits[1].material.color.setHex(color);
@@ -115,6 +126,10 @@
     v.mark.scale.setScalar(1.02+charge*0.43);
     v.mark.material.opacity = 0.26+charge*0.56;
     v.mark.visible = !d.defeated;
+    if (preview && v.enemy===2) {
+      v.mark.scale.setScalar(quiet ? 1 : 2.1-ease(contact/0.88));
+      v.mark.material.opacity=1;
+    }
     for (var i=0;i<v.sparks.length;i++) {
       var spark = v.sparks[i], angle = i*2.4+t*2.2;
       var rad = 0.62+(1-(t*1.4+i*0.27)%1)*0.59;
@@ -131,16 +146,29 @@
     }
     v.satellites.forEach(function (mote,i) {
       mote.visible = !!d.combo && back && contact<0 && !quiet;
+      if ((d.ember && !a) || (preview && v.enemy===0)) {
+        mote.visible=true;
+        var angle=(i ? Math.PI : 0)+3*t;
+        mote.position.set((preview ? 2.6 : -2.55)+0.62*Math.cos(angle),2.35+0.29*Math.sin(angle),0.56);
+        return;
+      }
       if (!mote.visible) return;
-      var split = (i ? 1 : -1)*arc((a-0.18)/(d.impactAt-0.18));
+      var split = (i ? 1 : -1)*arc((a-d.guardAt)/(d.impactAt-d.guardAt));
       mote.position.copy(v.orb.position);
       mote.position.y += split*1.04;
       mote.position.z += split*0.72;
     });
     v.guard.visible = !!d.correct && a<0.44 && !quiet;
-    v.guard.scale.setScalar(arc(a/0.44)*1.14);
+    var block = beat(a,d.guardAt,0.44);
+    v.guard.scale.setScalar(block*(1.1+0.2*beat(a-d.guardAt,0.042,0.16)));
+    if (d.blocked && !quiet) {
+      v.guard.visible=contact<0.18;
+      v.guard.scale.setScalar(ease(a/0.18)*(1-ease(contact/0.18)));
+    }
+    v.guard.rotation.y = 0.9-0.23*block;
+    v.guard.children[1].material.color.setHex(d.combo ? gold : ice);
     v.shock.visible = !quiet && contact>=0 && contact<0.32;
-    v.shock.position.set(d.correct ? 2.65 : -2.65,1.52,0.8);
+    v.shock.position.set(d.correct ? 2.65 : d.blocked ? -1.58 : -2.65,1.52,0.8);
     v.shock.rotation.x = -0.32;
     v.shock.material.color.setHex(color);
     v.shock.scale.setScalar(0.27+2.05*ease(contact/0.32));
@@ -150,47 +178,70 @@
   function frame(r,quiet) {
     var v = r.duelView, d = v.turn, a = d.age, t = quiet ? 0 : r.time;
     var contact = a-d.impactAt;
-    var recoil = quiet ? 0 : arc(contact/0.39);
+    var recoil = quiet ? 0 : beat(contact,0.06,0.23);
+    var lift = quiet ? 0 : beat(contact,0.145,0.45);
+    var settle = quiet ? 0 : beat(contact-0.3,0.12,0.31);
     var charge = ease(1-d.left/d.limit);
-    var push = quiet ? 0 : arc(a/0.45);
+    var brace = quiet ? 0 : beat(a,0.075,d.guardAt);
+    var push = quiet ? 0 : beat(a-0.065,d.guardAt-0.065,0.39);
     var foe = v.foe, mesh = foe.mesh;
     // 复用眨眼、振翅、蓄力和落拳。战斗站位与巡逻分离。
     MT.skyMotion.creature(foe,0,{
       time:t, shock:{active:a>0, cooldown:(1-charge)*0.62, radius:0.8+a*7}
     },{x:-2.85},quiet);
     var defeat = d.defeated ? (quiet ? 1 : ease(contact/0.54)) : 0;
-    var hit = d.correct ? recoil : 0;
-    if (!quiet && d.correct && a>0.12 && a<0.19) r.strikeAt = t;
+    var hit = d.correct ? recoil*(d.special ? 1.35 : 1) : 0;
+    var knock = d.correct ? lift : 0;
+    var squash = hit*0.25-knock*0.11+(d.correct ? settle*0.1 : 0);
+    var face = mesh.userData.face;
     var size = (v.enemy===2 ? 1.57 : 1.5)*(1-defeat);
-    mesh.scale.set(size*(1+hit*0.16),size*(1-hit*0.25),size);
-    mesh.position.set(2.85+0.44*hit-(!d.correct ? push*0.42 : 0),
-      0.055+0.14*Math.abs(Math.sin(t*3))+hit*0.42+defeat*1.2,-0.38);
-    mesh.rotation.set(-0.08+hit*0.3,-0.58+defeat*3,-0.26*hit);
+    mesh.scale.set(size*(1+squash*0.64),size*(1-squash),size);
+    mesh.position.set(2.85+0.54*knock-(!d.correct ? push*0.42 : 0),
+      0.055+0.14*Math.abs(Math.sin(t*3))+knock*0.48+defeat*1.2,-0.38);
+    mesh.rotation.set(-0.08+hit*0.25-knock*0.23,-0.58+defeat*3,-0.26*knock);
     foe.shadow.position.x = mesh.position.x;
-    foe.shadow.material.opacity = 0.45*(1-defeat);
-    foe.mesh.userData.face.sides.forEach(function (s) {
+    foe.shadow.material.opacity = (0.45-0.17*knock)*(1-defeat);
+    face.material.emissiveIntensity += 0.8*hit;
+    if (face.jaw) face.jaw.rotation.x += knock*0.25;
+    face.mouth.scale.y += knock*0.46;
+    face.sides.forEach(function (s) {
       s.lid.scale.y *= 1-0.94*hit;
+      s.fin.rotation.z += s.sign*(knock*0.72-hit*0.48);
+      s.arm.rotation.z += s.sign*(hit*0.45+knock*1.04);
+      s.foot.rotation.x -= knock*0.62;
     });
+    if (d.telegraph && contact>0 && !quiet) {
+      var raise=ease((contact-0.15)/0.4);
+      if (face.jaw) face.jaw.rotation.x+=0.45*raise;
+      if (v.enemy) face.sides.forEach(function (side) {side.arm.rotation.z+=side.sign*1.1*raise;});
+    }
     var hero = r.player, rig = r.dragon;
     var lunge = d.correct ? push : 0;
-    var hurt = d.correct ? 0 : recoil;
+    var safe = d.correct || d.blocked || d.practice;
+    var hurt = safe ? 0 : recoil, stagger = safe ? 0 : lift;
+    var crouch = d.correct ? brace : 0;
     hero.rotation.y = -2.28+0.49*lunge;
-    hero.position.x += 0.64*lunge-0.62*hurt;
-    hero.position.y += (d.combo ? 0.59 : 0.22)*lunge+0.25*hurt;
+    hero.position.x += 0.64*lunge-0.56*stagger-0.13*crouch;
+    hero.position.y += (d.combo ? 0.59 : 0.22)*lunge+0.25*stagger;
     r.footShadow.position.x = hero.position.x;
-    if (d.combo && !quiet) rig.body.rotation.y += Math.PI*2*ease(a/0.44);
+    if (d.combo && !quiet) hero.rotation.y += Math.PI*2*ease((a-d.guardAt)/(d.impactAt-d.guardAt));
+    rig.body.position.y -= 0.12*crouch+0.1*hurt;
+    rig.head.rotation.z += 0.16*stagger-0.08*lunge;
+    rig.scarf.rotation.y -= 0.41*lunge;
+    rig.legL.rotation.x -= 0.46*lunge+0.21*stagger;
+    rig.legR.rotation.x += 0.36*lunge+0.34*stagger;
     rig.body.rotation.z += hurt*0.38-lunge*0.17;
-    rig.body.rotation.y += lunge*0.45;
-    rig.armR.rotation.x += lunge*1.55+charge*0.5;
-    rig.armL.rotation.x += lunge*0.8+charge*0.5;
+    rig.body.rotation.y += lunge*0.23-crouch*0.32;
+    rig.armR.rotation.x += lunge*0.62+charge*0.42-crouch*0.35;
+    rig.armL.rotation.x += lunge*0.92+charge*0.42+crouch*0.33;
     rig.head.rotation.x += 0.18+hurt*0.34;
     rig.eyes.forEach(function (eye) { eye.scale.y *= 1-hurt*0.95; });
     spell(v,t,quiet);
 
     var camera = r.camera;
     var distance = Math.max(8.15,11.62/camera.aspect)/(2*Math.tan(camera.fov*Math.PI/360));
-    var kick = quiet ? 0 : Math.exp(-Math.max(0,contact)*13)*Math.sin(Math.max(0,contact)*47);
-    var z = distance*(1-0.045*push-0.052*recoil);
+    var kick = quiet || d.blocked || d.practice ? 0 : Math.exp(-Math.max(0,contact)*13)*Math.sin(Math.max(0,contact)*47);
+    var z = distance*(1-0.045*push-(d.blocked || d.practice ? 0 : 0.052*recoil)-(quiet ? 0 : 0.065*defeat));
     var targetY = 1.25-distance*0.055;
     camera.position.set(kick*0.16,targetY+z*0.36+kick*0.13,z*0.933);
     camera.lookAt(0,targetY,0);

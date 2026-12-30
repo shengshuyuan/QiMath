@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取探险家与小龙的关节、怪物的 Blender 关节、玩家速度、命中时间、THREE 几何体与 MT.sound。
- * [OUTPUT]: MT.skyMotion 提供角色姿态与装备、怪物咬合、蓄力与受击、攻击弧光和过门声画时序。
+ * [OUTPUT]: MT.skyMotion 提供角色步态、脚步声和装备惯性、怪物咬合、蓄力与受击、攻击弧光和过门声画时序。
  * [POS]: 渲染器驱动关节。仅过岛期间由状态机调用过门轨迹。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -145,9 +145,17 @@
     var kick = quiet ? 0 : pulse(kickTime,0.12,0.37)-0.26*pulse(kickTime,0.038,0.09);
     var win = quiet ? 0 : p.victory || 0;
     r.runBlend += (unit(p.speed/6)-r.runBlend)*(1-Math.exp(-dt*18));
+    var previousStep = r.step;
     r.step += dt*Math.min(21, p.speed*2.45);
+    // 腿摆到前端时脚掌触地。只在跨过相位时发声。
+    if (!quiet && MT.sound && p.speed>1.5 && !p.y && !p.dash && !p.crossing && !r.duelView &&
+        Math.floor(previousStep/Math.PI+0.5)!==Math.floor(r.step/Math.PI+0.5)) {
+      MT.sound.play('foot',0.46+0.39*r.runBlend);
+    }
     var run = quiet ? 0 : r.runBlend*(1-air)*(1-drive);
     var stride = Math.sin(r.step)*run, bounce = Math.abs(stride);
+    var swing = Math.cos(r.step)*run;
+    var settle = quiet ? 0 : weight*pulse(land-0.1,0.2,0.67);
     var breath = quiet ? 0 : Math.sin(now*3.3)*(1-run);
     var squash = 0.12*brace + 0.16*compress - 0.10*launch + 0.09*punch;
     r.player.scale.set(1+squash*0.48,1-squash,1+squash*0.48).multiplyScalar(1.08);
@@ -159,10 +167,14 @@
     if (!quiet && p.invuln > 0) d.body.rotation.z += Math.sin(now*22)*0.12;
     d.head.rotation.x = (r.greeting ? 0.62 : 0.04)+0.12*launch-0.16*reach-0.12*compress+0.04*breath;
     d.head.rotation.y = -d.body.rotation.y*0.64;
+    d.head.rotation.z = -0.05*stride+0.04*breath-0.075*settle+0.09*win;
+    var hip = d.explorer ? 0.583 : 0.5;
+    d.legL.position.y = hip+0.13*Math.max(0,swing)+0.13*tuck;
+    d.legR.position.y = hip+0.13*Math.max(0,-swing)+0.1*reach;
     d.legL.rotation.x = 0.74*stride - 0.78*tuck + 0.28*reach - 0.43*drive;
     d.legR.rotation.x = -0.74*stride + 1.35*kick + 0.58*tuck - 0.24*reach;
-    d.armL.rotation.x = -0.64*stride - 0.67*drive - 0.38*punch + 0.43*kick;
-    d.armR.rotation.x = 0.64*stride + 1.39*punch + 0.52*drive - 0.42*kick;
+    d.armL.rotation.x = -0.64*stride - 0.67*drive - 0.38*punch + 0.43*kick+0.32*launch-0.28*reach;
+    d.armR.rotation.x = 0.64*stride + 1.39*punch + 0.52*drive - 0.42*kick-0.33*launch+0.34*reach;
     var lift = Math.max(cheer*1.88, win*2.25, air*0.72) + 0.35*compress;
     d.armL.rotation.z = -(d.armR.rotation.z = lift);
     if (d.explorer) {
@@ -181,10 +193,12 @@
     }
     d.scarf.rotation.x = -0.41*run-0.72*drive+0.18*breath+0.28*reach;
     d.scarf.rotation.y = stride*0.17-punch*0.38;
+    d.scarf.rotation.z = -0.19*swing+0.31*launch-0.22*settle+0.27*win;
     var blink = quiet ? 0 : pulse(now%3.1-0.84,0.062,0.15);
     d.eyes[0].scale.y = d.eyes[1].scale.y = 1-0.93*blink;
-    d.pack.rotation.z = stride*0.12;
-    d.pack.position.y = 0.9+bounce*0.052;
+    d.pack.rotation.x = 0.12*launch-0.11*settle+0.07*reach;
+    d.pack.rotation.z = stride*0.12-swing*0.045;
+    d.pack.position.y = 0.9+bounce*0.052+0.045*reach-0.052*settle;
     d.shield.visible = p.gift === 'shield';
     d.stars.visible = p.gift === 'star';
     if (d.shield.visible) {
@@ -237,6 +251,8 @@
     // 嘴跟着飞来的方块张开，在接触帧收拢。下颌绕后缘旋转。
     var gape = quiet ? 0 : flight && !index && age<0 ? smooth(1+age/(flight*1.95)) :
       Math.max(0,0.75*slam+0.14*step+0.36*charge-0.15*reaction);
+    var follow = quiet ? 0 : pulse(age-0.04,0.13,0.38);
+    if (flight && !index && age>=0 && !quiet) gape = 1-smooth(age/0.078);
     if (rig.jaw) {
       rig.jaw.rotation.x = 0.32*gape;
       rig.jaw.position.y = 0.391+0.044*reaction-0.052*gape;
@@ -249,10 +265,11 @@
         side.brow.rotation.z = sign*(0.18+0.23*charge-0.25*gape);
         side.brow.position.y = 1.46+0.074*gape-0.11*reaction;
       }
-      side.fin.rotation.z = quiet ? 0 : sign*(0.28*Math.sin(t*8.4)+charge*0.56-reaction*0.57);
+      side.fin.rotation.z = quiet ? 0 : sign*(0.28*Math.sin(t*8.4)+charge*0.56-reaction*0.57+follow*0.42);
       side.lid.scale.y = quiet ? 1 : 1-0.92*Math.max(blink,reaction);
       side.pupil.position.x = quiet ? 0 : look*0.048;
       side.glint.position.x = side.pupil.position.x+0.05;
+      side.arm.rotation.x = quiet ? 0 : -0.4*charge+0.9*slam-0.69*follow;
       side.arm.rotation.z = sign*(0.35+(quiet ? 0 : 1.32*charge+1.45*reaction+retreat*1.55+step*sign*0.25));
       side.arm.position.y = 0.72+(quiet ? 0 : 0.43*charge-0.24*slam+0.28*reaction);
       side.foot.position.y = 0.12+Math.max(0,sign*step)*0.13;

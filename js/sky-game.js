@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 读取 MT.skyDaily、MT.skyDuel、MT.skyAdaptive、skyModes、skyHUD、skyUI、skyMotion、skyRenderer 和 MT.sound。
  * [OUTPUT]: MT.sky 提供挂载、卸载、开局与游戏状态。
- * [POS]: 分派普通冒险与对战输入、物理循环、金环加成、判题与过岛。半程暂停选装备，选完才开始下一题。
+ * [POS]: 分派普通冒险与战术奖励、错题再战和逐题计时分流、物理循环、金环加成、判题与过岛。同步题卡输入方式和面板返回焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
@@ -52,17 +52,14 @@
   };
 
   var dom = {}, hud, duel;
-
   function getProfile() {
     if (!MT.progress) return MT.skyAdaptive.createProfile();
     if (!MT.progress.sky) MT.progress.sky = MT.skyAdaptive.createProfile();
     return MT.progress.sky;
   }
-
   function saveProfile() {
     if (MT.storage && MT.storage.save) MT.storage.save();
   }
-
   function clearAllTimers() {
     clearTimeout(S._deltaTimer);
     if (hud) hud.reset();
@@ -70,14 +67,12 @@
     clearTimeout(S._guideTimer);
     clearInterval(S._restInterval);
   }
-
   function clearInputs() {
     S.keys = {};
     S.joy = { active: false, dx: 0, dy: 0, id: null, cx: 0, cy: 0 };
     if (!S.paused || !S.inGame) S.autoTarget = null;
     if (dom.joyKnob) dom.joyKnob.style.transform = 'translate(0,0)';
   }
-
   function bindEvents() {
     hud.bindAvatar(saveProfile);
     dom.scopeRow.addEventListener('click', function (e) {
@@ -88,6 +83,7 @@
       saveProfile();
       MT.skyHUD.syncPills(dom.scopeRow, 'skyScope', S.scope);
       renderLobbyStats();
+      duel.lobby();
       if (MT.sound) MT.sound.play('click');
     });
 
@@ -105,9 +101,7 @@
       var p = getProfile();
       p.relaxMode = pace.dataset.skyPace === 'relax';
       saveProfile();
-      dom.lobby.querySelectorAll('[data-sky-pace]').forEach(function (b) {
-        b.classList.toggle('is-on', (b.dataset.skyPace === 'relax') === p.relaxMode);
-      });
+      MT.skyHUD.syncPills(dom.lobby.querySelector('.sky-pace-row'),'skyPace',pace.dataset.skyPace);
       if (MT.sound) MT.sound.play('click');
     });
 
@@ -125,6 +119,7 @@
     dom.campClose.addEventListener('click', function () {
       dom.camp.hidden = true;
       dom.lobby.hidden = false;
+      dom.btnCamp.focus({preventScroll:true});
       renderLobbyStats();
     });
 
@@ -147,6 +142,7 @@
 
     dom.btnHint.addEventListener('click', function () {
       if (!S.question) return;
+      if (S.usedHint && !dom.hintBar.hidden) { dom.hintBar.hidden=true; return; }
       S.usedHint = true;
       dom.hintBar.textContent = '💡 ' + S.question.hint;
       dom.hintBar.hidden = false;
@@ -154,8 +150,7 @@
       if (MT.speech) MT.speech.play(S.question.hint, 'calc');
     });
 
-    dom.promptCard.addEventListener('click', function (e) {
-      if (e.target.closest('button') || S.preferredMode==='duel') return;
+    dom.promptMain.addEventListener('click', function () {
       if (S.inGame && !S.paused) hud.toggleKeypad(!S.keypadOpen);
     });
 
@@ -205,7 +200,6 @@
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', onResize);
   }
-
   function updateJoy(cx, cy) {
     var dx = cx - S.joy.cx, dy = cy - S.joy.cy, maxR = 42;
     var d = Math.sqrt(dx * dx + dy * dy);
@@ -213,18 +207,24 @@
     S.joy.dx = dx / maxR; S.joy.dy = dy / maxR;
     if (dom.joyKnob) dom.joyKnob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
   }
-
   function onPointerMove(e) { if (S.joy.active && e.pointerId === S.joy.id) updateJoy(e.clientX, e.clientY); }
   function onPointerUp(e) {
     if (!S.joy.active || e.pointerId !== S.joy.id) return;
     S.joy.active = false; S.joy.dx = 0; S.joy.dy = 0; S.joy.id = null;
     if (dom.joyKnob) dom.joyKnob.style.transform = 'translate(0,0)';
   }
-
   function onKeyDown(e) {
     if (!S.mounted || !S.inGame || S.paused) return;
     if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
     var code = e.code || '';
+    if (code==='Escape' && e.repeat) return;
+    if (code==='Escape' && S.keypadOpen) { hud.toggleKeypad(false); return; }
+    if (code==='Enter' && S.keypadOpen && S.keypadValue.length && !dom.keypad.contains(document.activeElement)) {
+      e.preventDefault();
+      if (!e.repeat) hud.keypadInput('✓');
+      return;
+    }
+    if ((code==='Enter' || code==='Space') && e.target.tagName==='BUTTON' && e.target.matches(':focus-visible')) return;
     if (S.preferredMode==='duel' && code!=='Escape') { duel.key(e); return; }
     if (/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space)$/.test(code)) e.preventDefault();
     S.keys[code] = true;
@@ -238,12 +238,8 @@
       hud.keypadInput(e.key);
     } else if (e.key === 'Backspace' && S.keypadOpen) {
       hud.keypadInput('⌫');
-    } else if (e.key === 'Enter') {
-      if (S.keypadOpen && S.keypadValue.length) hud.keypadInput('✓');
-      else doAction();
-    }
+    } else if (e.key === 'Enter') doAction();
   }
-
   function onVisibility() {
     if (document.hidden && S.inGame && !S.paused && S.preferredMode==='duel') openPauseModal();
     S.lastTs = 0;
@@ -255,10 +251,10 @@
   function renderLobbyStats() {
     hud.lobbyStats(saveProfile);
   }
-
   function openCamp() {
     dom.lobby.hidden = true;
     dom.camp.hidden = false;
+    dom.campClose.focus();
     var p = getProfile();
     MT.skyUI.renderCamp(dom, p, {
       toast: hud.toast,
@@ -270,7 +266,7 @@
   }
 
   // ---- 游戏主流程：开局、过岛、刷题、连击倍率、20 秒护眼与结算 ----
-  function startNewRun() {
+  function startNewRun(review) {
     clearAllTimers();
     clearInputs();
     S.runId++;
@@ -290,13 +286,15 @@
     S.gateRunTimer = 0;
     S.nextQTimer = 0;
     S.session = MT.skyAdaptive.createSession(S.scope);
+    if (review && review.choices) S.session.retryQueue.push({q:review,wait:1});
     if (!S.sessionStartedAt) S.sessionStartedAt = Date.now();
 
     dom.lobby.hidden = true;
     dom.camp.hidden = true;
-    dom.modal.hidden = true;
+    dom.closePanel();
     dom.hudTop.hidden = false;
     dom.hudBottom.hidden = false;
+    dom.shell.focus({preventScroll:true});
     dom.joyZone.hidden = false;
     hud.toggleKeypad(false);
 
@@ -306,7 +304,6 @@
     }
     loadIsland(1);
   }
-
   function loadIsland(islandNum) {
     S.islandNum = islandNum;
     S.islandFreed = 0;
@@ -325,12 +322,13 @@
     var fighting = S.modeDef.id==='duel';
     dom.shell.classList.toggle('is-duel',fighting);
     dom.guide.hidden = dom.joyZone.hidden = fighting;
+    dom.promptMain.disabled = fighting;
+    dom.promptMain.title = fighting ? '' : '打开数字盘';
     dom.promptExpr.classList.remove('duel-long');
     if (fighting) S.modeState = duel.setup();
     else hud.guide();
     spawnNextQuestion();
   }
-
   function spawnNextQuestion() {
     var p = getProfile();
     S.question = MT.skyAdaptive.nextQuestion(p, S.session);
@@ -344,7 +342,6 @@
     hud.question();
     if (S.modeState.duel) duel.begin();
   }
-
   function handleAnswer(chosenValue, isCorrect, isFlashMode, item) {
     if (!S.inGame || S.paused || S.gateTransition) return;
     if (isCorrect && S.modeState) {
@@ -362,6 +359,7 @@
     if (S.modeState.duel) thinkMs = S.modeState.thinkMs;
     var outcome = MT.skyAdaptive.recordAnswer(p, S.session, S.question, isCorrect, thinkMs, S.usedHint);
 
+    var pairBonus = S.modeDef.id==='totem' ? MT.skyModes.totemBonus(S.player,isCorrect,item) : 0;
     if (isCorrect) {
       S.hitStop = S.modeState.duel || isFlashMode || hud.reduced() ? 0 : 0.055;
       S.streak++;
@@ -372,8 +370,8 @@
       var mult = S.streak >= 6 ? 3 : S.streak >= 3 ? 2 : 1;
       var foxLv = p.pet === 'fox' ? ((p.petLevels && p.petLevels.fox) || 1) : 0;
       var gemGain = ((S.question.isBounty ? 6 : 3) + foxLv) * mult + (S.wildLeft > 0 ? 2 : 0);
-      gemGain += MT.skyModes.gemBonus(S.player,S.modeState);
-      if (S.modeState.duel && S.streak%3===0) gemGain += 2;
+      gemGain += pairBonus + MT.skyModes.gemBonus(S.player,S.modeState);
+      if (S.modeState.duel) gemGain += (S.modeState.counterBonus||0) + (S.streak%3===0 ? 2 : 0);
       p.gems += gemGain;
       S.runGems += gemGain;
 
@@ -414,6 +412,7 @@
       saveProfile();
       hud.render();
 
+      if (pairBonus) bannerPrefix = '连跳成功！'+bannerPrefix;
       hud.reward(item, bannerPrefix + '💎 +' + gemGain);
       if (S.modeState.duel) return;
       if (S.islandFreed >= GOALS_PER_ISLAND) onIslandCleared();
@@ -425,12 +424,12 @@
         S.timeLeft = Math.min(TIME_CAP, S.timeLeft + outcome.comfortTimeBonus);
         hud.delta('+' + outcome.comfortTimeBonus + 's');
       }
-      if (MT.sound) MT.sound.play('wrong');
-      if (S.renderer) S.renderer.triggerShake(0.12);
+      if (MT.sound) MT.sound.play(protectedHit ? 'parry' : S.modeState.duel ? 'hurt' : 'wrong');
+      if (!protectedHit && S.renderer) S.renderer.triggerShake(0.12);
 
       dom.hintBar.textContent = '💡 ' + S.question.hint;
       dom.hintBar.hidden = false;
-      if (protectedHit) hud.toast('护盾挡住了这次扣心，再试一次！', 'up');
+      if (protectedHit && !S.modeState.duel) hud.toast('护盾挡住了这次扣心，再试一次！', 'up');
       else if (outcome.coachMsg) hud.toast(outcome.coachMsg, 'calm');
       saveProfile();
       hud.render();
@@ -439,7 +438,6 @@
       if (!S.modeState.duel && S.hearts <= 0) endRun('hearts');
     }
   }
-
   function onIslandCleared() {
     S.gateTransition = true;
     S.gateRunTimer = MT.skyMotion.duration;
@@ -504,12 +502,12 @@
   }
 
   function openPauseModal() {
+    var restore = dom.shell.contains(document.activeElement) ? document.activeElement : dom.shell;
     S.paused = true;
     hud.pause(true);
     clearInputs();
-    dom.modal.hidden = false;
-    dom.modalBody.innerHTML = MT.skyUI.renderPauseHTML(S.islandNum, S.runGems);
-    dom.modalBody.querySelector('#sky-resume-btn').onclick = function () { S.paused = false; S.lastTs = 0; hud.pause(false); dom.modal.hidden = true; };
+    dom.openPanel(MT.skyUI.renderPauseHTML(S.islandNum, S.runGems, S.preferredMode==='duel'));
+    dom.modalBody.querySelector('#sky-resume-btn').onclick = function () { S.paused = false; S.lastTs = 0; hud.pause(false); dom.closePanel(restore); };
     dom.modalBody.querySelector('#sky-restart-btn').onclick = function () { startNewRun(); };
     dom.modalBody.querySelector('#sky-quit-btn').onclick = function () { returnToLobby(); };
   }
@@ -518,9 +516,8 @@
     S.paused = true;
     hud.pause(true);
     clearInputs();
-    dom.modal.hidden = false;
     var left = 20;
-    dom.modalBody.innerHTML = MT.skyUI.renderRestHTML();
+    dom.openPanel(MT.skyUI.renderRestHTML());
     var btn = dom.modalBody.querySelector('#sky-rest-claim');
     clearInterval(S._restInterval);
     S._restInterval = setInterval(function () {
@@ -531,11 +528,10 @@
     btn.onclick = function () {
       var p = getProfile();
       p.gems += 50; saveProfile();
-      S.paused = false; S.lastTs = 0; hud.pause(false); dom.modal.hidden = true;
+      S.paused = false; S.lastTs = 0; hud.pause(false); dom.closePanel(dom.btnPause);
       if (onAfter) onAfter();
     };
   }
-
   function needsEyeRest() {
     var now = Date.now();
     return S.sessionStartedAt && (now - Math.max(S.sessionStartedAt, S.lastRestPromptAt) >= 25 * 60 * 1000);
@@ -548,12 +544,14 @@
     S.paused = true;
     hud.toggleKeypad(false);
     var p = getProfile();
-    dom.modal.hidden = false;
-    dom.modalBody.innerHTML = MT.skyUI.renderEndRunHTML(S.islandNum, S.runGems, p, S.scope, reason, S.session ? S.session.sessionWrongs : []);
-    dom.modalBody.querySelector('#sky-again-btn').onclick = function () {
-      if (needsEyeRest()) { S.lastRestPromptAt = Date.now(); openRestModal(startNewRun); }
-      else startNewRun();
-    };
+    dom.openPanel(MT.skyUI.renderEndRunHTML(S.islandNum, S.runGems, p, S.scope, reason, S.session ? S.session.sessionWrongs : []));
+    dom.modalBody.querySelector('#sky-end-lobby').onclick = returnToLobby;
+    function restart(review) {
+      if (needsEyeRest()) { S.lastRestPromptAt = Date.now(); openRestModal(function () {startNewRun(review);}); }
+      else startNewRun(review);
+    }
+    dom.modalBody.querySelector('#sky-again-btn').onclick = function () {restart();};
+    if (reason==='duel') duel.rematch(restart);
     dom.modalBody.querySelector('#sky-gocmp-btn').onclick = function () { returnToLobby(); openCamp(); };
   }
 
@@ -564,13 +562,15 @@
     S.paused = false;
     S.nextQTimer = 0;
     hud.toggleKeypad(false);
-    dom.modal.hidden = true;
+    dom.closePanel();
     dom.hudTop.hidden = true;
     dom.hudBottom.hidden = true;
     dom.joyZone.hidden = true;
     dom.shell.classList.remove('is-duel','duel-hit','duel-hurt','duel-crossing');
     S.renderer.duelView = null;
     dom.lobby.hidden = false;
+    dom.btnStart.focus({preventScroll:true});
+    hud.pause(false);
     renderLobbyStats();
   }
 
@@ -702,8 +702,8 @@
         S.player.y += S.player.vy * dt;
         S.player.vy -= 22 * dt;
         if (S.player.y <= 0) {
+          if (MT.sound) MT.sound.play('land',0.5+Math.min(0.65,Math.abs(S.player.vy)/14));
           S.player.y = S.player.vy = 0;
-          if (MT.sound) MT.sound.play('land');
         }
       }
 
@@ -728,7 +728,7 @@
             hud.render();
             return;
           }
-          if (MT.sound) MT.sound.play('wrong');
+          if (MT.sound) MT.sound.play(protectedHit ? 'parry' : S.modeState.duel ? 'hurt' : 'wrong');
           if (S.renderer) S.renderer.triggerShake(0.45);
           hud.toast('按 ↑ 跳过红圈，还能得宝石！', 'warn');
           hud.render();
@@ -748,7 +748,6 @@
     if (S.inGame) hud.ringCue();
     if (S.renderer) S.renderer.update(dt, S.player, reduceMotion, target);
   }
-
   function mount(container, opts) {
     unmount();
     opts = opts || {};

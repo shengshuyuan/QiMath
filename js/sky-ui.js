@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 MT.skyDaily 每日挑战、MT.skyAdaptive 段位和 MT.skyModes 岛屿。
- * [OUTPUT]: 提供 MT.skyUI 模板、角色选择、光球擂台、装备目录与悬赏计算。
+ * [OUTPUT]: 提供 MT.skyUI 玩法图标、选项分组、对战题卡、暂停与结算面板、装备目录与悬赏计算。
  * [POS]: 云海冒险视图，由 sky-game.js 绑定交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,35 +82,54 @@
     return completed;
   }
 
+  // 与场景共用配色。图标只做辨识，按钮文字提供无障碍名称。
+  function modeIcon(id) {
+    var drawings = {
+      auto:'<path fill="#ffcf60" stroke="#ac6825" d="M5 13 22 8l19 5 17-5v43l-17 5-19-5-17 5Z"/><path fill="#fff0af" d="M9 16 22 12v35L9 51zm32 1 13-4v35l-13 4Z"/><path fill="#71c85f" d="m9 26 12-4 8 5-4 10-16 3Zm29 11 16-9v13l-8 5-8-3Z"/><path d="M13 45q8-17 16-8t14-6" stroke="#bd5323" fill="none" stroke-dasharray="3 5"/><path fill="#ff504b" stroke="#b7353d" d="M43 33Q23 10 43 6q20 4 0 27Z"/><circle fill="white" cx="43" cy="16" r="5"/>',
+      critter:'<path fill="#ffcb42" stroke="#a46525" d="M21 19Q7 22 10 5l14 10m19 4q14 3 11-14L40 15"/><rect x="6" y="14" width="52" height="41" rx="14" stroke="#502c97" fill="#9554e6"/><path fill="#bf8bff" d="M10 29q0-12 12-12h20q12 0 12 12Z"/><g fill="white"><circle cx="21" cy="29" r="8"/><circle cx="43" cy="29" r="8"/></g><g fill="#271b56"><circle cx="23" cy="30" r="4"/><circle cx="41" cy="30" r="4"/><rect x="14" y="39" width="36" height="10" rx="5"/></g><path fill="#fff" d="M19 39h7l-3 7zm19 0h7l-4 7Z"/>',
+      soccer:'<circle cx="32" cy="32" r="26" fill="#fff" stroke="#263a61"/><path fill="#b5d9ed" d="M9 41Q45 57 52 17A25 25 0 0 1 9 41"/><path fill="none" stroke="#597396" stroke-width="2" d="M32 30V11m0 19 22-5m-22 5L46 50M32 30 18 50m14-20-23-5"/><path fill="#23375c" d="m32 20 11 8-4 13H25l-4-13ZM21 9l11 5 11-5q-11-6-22 0ZM8 20l6 4-2 10-6 1Zm48 0-6 4 2 10 6 1ZM13 49l8-2 6 10Zm38 0-8-2-6 10Z"/>',
+      crate:'<rect x="6" y="15" width="52" height="39" rx="6" fill="#a9471a" stroke="#8e401d"/><path fill="#ff9e24" stroke="#a65318" d="M5 32V22Q5 9 18 9h28q13 0 13 13v10Z"/><path stroke="#ffe877" stroke-width="6" d="M16 14v35m32-35v35M8 31h48"/><rect x="24" y="25" width="16" height="17" rx="4" fill="#ffdb4d" stroke="#ba620f"/><path stroke="#71381d" stroke-width="5" d="M32 31v5"/>',
+      totem:'<rect x="11" y="11" width="42" height="46" rx="8" stroke="#364f7a" fill="#6384ad"/><rect x="15" y="17" width="32" height="35" rx="5" fill="#96b5d4"/><path fill="#83da44" stroke="#388544" d="M7 21Q8 6 20 7h25q9 0 12 14H34l-5 7-6-7Z"/><path stroke="#273664" d="M19 31h6m14 0h6M22 46h20"/><path fill="#d6f4ff" d="M31 26 26 40h10Z"/>',
+      boss:'<path fill="#f7a323" stroke="#aa601d" d="M5 17 21 29 32 9l11 20 16-12-8 34H13Z"/><path fill="#ffe65c" d="m9 22 13 11 10-19 10 19 13-11-4 17H13Z"/><rect x="11" y="45" width="42" height="9" rx="4" fill="#ffdb46" stroke="#af691b"/><g fill="#fff7ad" stroke="#d58c18"><circle cx="6" cy="17" r="4"/><circle cx="32" cy="9" r="4"/><circle cx="58" cy="17" r="4"/></g><path fill="#fc4661" stroke="#ad334c" d="m32 26 6 8-6 8-6-8Z"/>',
+      duel:'<circle cx="32" cy="32" r="21" fill="#2938af" stroke="#402791"/><circle cx="32" cy="30" r="18" fill="#17bcfa"/><circle cx="30" cy="27" r="13" fill="#76faff"/><circle cx="26" cy="23" r="7" fill="white"/><path fill="none" stroke="#fff4af" stroke-width="5" d="M51 20C83 10 31 53 6 47Q0 44 13 34"/><path fill="#fff39d" d="m50 0 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/>'
+    };
+    return '<svg aria-hidden="true" class="sky-emblem" viewBox="0 0 64 64" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">'+drawings[id]+'</svg>';
+  }
+
   function buildShellHTML(profile, scope, isEmbedded) {
     var scopes = MT.skyAdaptive.TASK_SCOPES;
     var scopeButtons = Object.keys(scopes).map(function (k) {
       return '<button type="button" class="sky-pill' + (scope === k ? ' is-on' : '') + '" data-sky-scope="' + k + '">' + scopes[k].label + '</button>';
     }).join('');
 
-    var modeButtons = '<button type="button" class="sky-pill is-on" data-sky-mode="auto"><span aria-hidden="true">🗺️</span>冒险轮换</button>' +
-      MT.skyModes.MODES.map(function (m) {
-        return '<button type="button" class="sky-pill" data-sky-mode="' + m.id + '"><span aria-hidden="true">' + m.icon + '</span>' + (m.id === 'boss' ? '巨像挑战岛' : m.name) + '</button>';
-      }).join('');
+    var modes = [{id:'auto',name:'冒险轮换'}].concat(MT.skyModes.MODES);
+    // 让对战入口的键盘顺序与画面一致。
+    modes.sort(function (a,b) { return Number(b.id==='duel')-Number(a.id==='duel'); });
+    var modeButtons = modes.map(function (m) {
+      var duel = m.id==='duel';
+      var name = m.id==='boss' ? '巨像挑战岛' : m.name;
+      return '<button type="button" class="sky-pill" data-sky-mode="'+m.id+'">'+
+        modeIcon(m.id)+name+(duel ? '<small>答对反弹 · 超时扣心</small>' : '')+'</button>';
+    }).join('');
 
     var tier = MT.skyAdaptive.getDomainTier(profile, scope);
-    return '<div class="sky-shell' + (isEmbedded ? ' is-embedded' : '') + '" id="sky-shell">' +
+    return '<div class="sky-shell' + (isEmbedded ? ' is-embedded' : '') + '" id="sky-shell" tabindex="-1" aria-label="云海冒险">' +
       '<div class="sky-stage" id="sky-stage"></div>' +
       '<div class="sky-labels" id="sky-labels"></div>' +
 
       '<div class="sky-hud-top" id="sky-hud-top" hidden>' +
         '<div class="sky-hud-row1">' +
-          '<div class="sky-hearts" id="sky-hearts" aria-label="生命值"></div>' +
+          '<div class="sky-hearts" id="sky-hearts" role="img" aria-label="生命值"></div>' +
           '<div class="sky-progress-pill sky-progress-desktop">' +
             '<div class="sky-progress-title"><span id="sky-island-badge">第 1 岛 · 萌怪净化</span> · <span id="sky-tier-badge">Lv.' + tier + '</span></div>' +
             '<div class="sky-beans" id="sky-beans"></div>' +
+            '<div class="duel-clock"><div><span>敌方蓄力</span><b role="timer"></b></div><i></i></div>' +
           '</div>' +
           '<div class="sky-hud-right">' +
             '<div class="sky-gems-pill">💎 <b id="sky-gems-num">' + profile.gems + '</b></div>' +
-            '<button type="button" class="sky-icon-btn" id="sky-btn-pause" aria-label="暂停或设置"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><rect x="4" y="3" width="4" height="14" rx="2"/><rect x="12" y="3" width="4" height="14" rx="2"/></svg></button>' +
+            '<button type="button" class="sky-icon-btn" id="sky-btn-pause" aria-label="暂停游戏" title="暂停游戏（Esc）" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><rect x="4" y="3" width="4" height="14" rx="2"/><rect x="12" y="3" width="4" height="14" rx="2"/></svg></button>' +
           '</div>' +
         '</div>' +
-        '<div class="duel-clock"><div><span>敌方蓄力</span><b></b></div><i></i></div>' +
         '<div class="sky-guide" id="sky-guide" hidden>' +
           '<span class="sky-guide-avatar" aria-hidden="true">✨</span>' +
           '<span class="sky-guide-text" id="sky-guide-text"></span>' +
@@ -123,19 +142,20 @@
       '<div class="sky-hud-bottom" id="sky-hud-bottom" hidden>' +
         '<div class="sky-prompt-wrap">' +
           '<div class="sky-streak-banner" id="sky-streak-banner" hidden></div>' +
-          '<div class="sky-hint-bar" id="sky-hint-bar" hidden></div>' +
+          '<div class="sky-hint-bar" id="sky-hint-bar" role="status" hidden></div>' +
           '<div class="sky-prompt-card" id="sky-prompt-card">' +
+            '<div class="duel-chain" role="img"><span aria-hidden="true">★</span><span aria-hidden="true">★</span><span aria-hidden="true">★</span></div>' +
             '<button type="button" class="sky-card-btn" id="sky-btn-speak" aria-label="朗读算式" title="听算式">' + SVG_SPEAK + '</button>' +
-            '<div class="sky-prompt-main">' +
-              '<div class="sky-prompt-expr" id="sky-prompt-expr">7 + ? = 15</div>' +
-              '<div class="sky-prompt-sub" id="sky-prompt-sub">点数字牌直冲，或用方向键跑跳！</div>' +
-            '</div>' +
-            '<button type="button" class="sky-card-btn is-hint" id="sky-btn-hint" aria-label="解题思路提示" title="看思路提示">' + SVG_BULB + '</button>' +
+            '<button type="button" class="sky-prompt-main" aria-controls="sky-keypad" aria-expanded="false" title="打开数字盘">' +
+              '<span class="sky-prompt-expr" id="sky-prompt-expr" aria-live="polite">7 + ? = 15</span>' +
+              '<span class="sky-prompt-sub" id="sky-prompt-sub">点数字牌直冲，或用方向键跑跳！</span>' +
+            '</button>' +
+            '<button type="button" class="sky-card-btn is-hint" id="sky-btn-hint" aria-controls="sky-hint-bar" aria-label="解题思路提示" title="看思路提示">' + SVG_BULB + '</button>' +
           '</div>' +
         '</div>' +
-        '<div class="duel-answers" aria-label="选择反击答案">' +
+        '<div class="duel-answers" role="group" aria-label="选择反击答案">' +
           ['A','S','D'].map(function (key) {
-            return '<button type="button"><kbd aria-hidden="true">'+key+'</kbd><b></b></button>';
+            return '<button type="button" aria-keyshortcuts="'+key+'"><kbd aria-hidden="true">'+key+'</kbd><b></b></button>';
           }).join('') +
         '</div>' +
         '<div class="sky-bottom-controls">' +
@@ -180,24 +200,24 @@
         '</div>' +
         '<div class="sky-deck">' +
           '<div class="sky-setup">' +
-            '<div class="sky-section-label">想去哪座岛？</div>' +
-            '<div class="sky-pill-row" id="sky-mode-row">' + modeButtons + '</div>' +
-            '<div class="sky-section-label">练什么？</div>' +
-            '<div class="sky-pill-row" id="sky-scope-row">' + scopeButtons + '</div>' +
-            '<div class="sky-pace-row">' +
+            '<div class="sky-section-label">选择玩法<span id="sky-mode-tip" role="status"></span></div>' +
+            '<div class="sky-pill-row" id="sky-mode-row" role="group" aria-label="选择玩法">' + modeButtons + '</div>' +
+            '<div class="sky-section-label">练习内容</div>' +
+            '<div class="sky-pill-row" id="sky-scope-row" role="group" aria-label="练习内容">' + scopeButtons + '</div>' +
+            '<div class="sky-pace-row" role="group" aria-label="冒险计时">' +
               '<button type="button" class="sky-pill' + (!profile.relaxMode ? ' is-on' : '') + '" data-sky-pace="timed">限时挑战 · 60 秒</button>' +
               '<button type="button" class="sky-pill' + (profile.relaxMode ? ' is-on' : '') + '" data-sky-pace="relax">悠闲探索 · 不计时</button>' +
             '</div>' +
-            '<div class="duel-pace">' +
+            '<div class="duel-pace" role="group" aria-label="每题作答时间">' +
               '<button type="button" class="sky-pill is-on" data-seconds="10">每题 10 秒</button>' +
               '<button type="button" class="sky-pill" data-seconds="15">每题 15 秒</button>' +
-              '<small>答对反弹，答错或超时扣一颗心。连对三题多得 2 颗宝石。</small>' +
+              '<small>答错或超时扣一颗心，连对三题额外获得 2 颗宝石。</small>' +
             '</div>' +
             '<div class="sky-lobby-actions">' +
               '<button type="button" class="btn sky-start-btn" id="sky-btn-start">出发闯关 →</button>' +
               '<button type="button" class="btn btn-soft sky-camp-btn" id="sky-btn-camp">🎒 云海营地<span id="sky-crate-badge"></span></button>' +
             '</div>' +
-            '<p class="sky-key-tip">方向键或 WASD 移动　·　空格跳跃　·　J 或 Enter 冲刺 / 射门</p>' +
+            '<p class="sky-key-tip"><kbd>WASD</kbd> 或方向键移动　<kbd>空格</kbd> 跳跃　<kbd>J</kbd> 冲刺 / 射门</p>' +
           '</div>' +
           '<aside class="sky-record">' +
             '<div class="sky-section-label">我的冒险记录</div>' +
@@ -220,7 +240,7 @@
         '</div>' +
       '</div>' +
 
-      '<div class="sky-overlay" id="sky-modal" hidden>' +
+      '<div class="sky-overlay" id="sky-modal" role="dialog" aria-modal="true" tabindex="-1" hidden>' +
         '<div class="sky-lobby-card sky-modal-card" id="sky-modal-body"></div>' +
       '</div>' +
     '</div>';
@@ -245,38 +265,46 @@
     function list(qs) {
       return '<div class="sky-quest-list">' + qs.map(function (q) {
         var pct = Math.min(100, Math.round(((q.progress || 0) / q.target) * 100));
-        return '<div class="sky-quest-item"><div class="sky-quest-top"><span>' + q.title + ' · ' + q.progress + '/' + q.target +
+        return '<div class="sky-quest-item' + (q.got ? ' is-complete' : '') + '"><div class="sky-quest-top"><span>' + q.title + ' · ' + q.progress + '/' + q.target +
           '</span><b>' + (q.got ? '✓ 已领' : '💎+' + q.reward) + '</b></div>' +
           '<div class="sky-quest-bar"><i style="width:' + pct + '%"></i></div></div>';
       }).join('') + '</div>';
     }
-    return '<div class="sky-section-label">每日任务</div>'+list(MT.skyDaily.cards(profile))+
+    var cards = MT.skyDaily.cards(profile);
+    var claimed = cards.filter(function (q) { return q.got; }).length;
+    return '<div class="sky-section-label">每日任务<small>'+claimed+' / '+cards.length+' 已完成</small></div>'+list(cards)+
       '<details class="sky-contracts"><summary>冒险悬赏</summary>'+list(ensureQuests(profile))+'</details>';
   }
 
   function renderEndRunHTML(islandNum, runGems, profile, scope, reason, wrongs) {
     var tier = MT.skyAdaptive.getDomainTier(profile, scope);
-    var title = reason === 'time' ? '⏱ 时间到！精彩的云海远征！' : '💫 能量耗尽，休息一下再出发！';
-    var notesHTML = wrongs && wrongs.length
-      ? '<div class="sky-notes"><div class="sky-section-label">📝 本局成长笔记（记住它们下次秒答！）</div>' +
-        wrongs.slice(0, 3).map(function (w) {
+    var title = reason === 'time' ? '时间到，冒险结束！' : reason === 'duel' ? '本场对战结束' : '本次冒险结束';
+    // 同一算式只展示一次。保留原始作答记录供学习报告使用。
+    var notes = new Map();
+    (wrongs || []).forEach(function (w) {
+      if (!notes.has(w.resolved)) notes.set(w.resolved,w);
+    });
+    var notesHTML = notes.size
+      ? '<div class="sky-notes"><div class="sky-section-label">本局错题回顾</div>' +
+        Array.from(notes.values()).slice(0,3).map(function (w) {
           return '<div class="sky-note-row"><b>' + w.resolved + '</b><small>' + w.hint + '</small></div>';
         }).join('') + '</div>'
       : reason === 'duel' ? '<div class="sky-notes">下一轮可以选每题 15 秒，先看算式，再选数字。</div>'
       : '<div class="sky-notes is-perfect">🌟 本局零失误！Wilder 的心算稳如泰山！</div>';
 
-    return '<h3>' + title + '</h3>' +
+    return '<h3 class="sky-panel-title">' + title + '</h3>' +
       '<div class="sky-stats-strip">' +
-        '<div class="sky-stat-chip"><span>抵达岛屿</span><b>第 ' + islandNum + ' 岛</b></div>' +
+        '<div class="sky-stat-chip"><span>'+(reason==='duel' ? '对战进度' : '抵达岛屿')+'</span><b>第 ' + islandNum + (reason==='duel' ? ' 战' : ' 岛')+'</b></div>' +
         '<div class="sky-stat-chip"><span>本局宝石</span><b>💎 +' + runGems + '</b></div>' +
         '<div class="sky-stat-chip"><span>当前段位</span><b>Lv.' + tier + ' ' + MT.skyAdaptive.TIER_NAMES[tier] + '</b></div>' +
         '<div class="sky-stat-chip"><span>待开盲盒</span><b>🎁 ' + (profile.crates || 0) + ' 个</b></div>' +
       '</div>' +
       notesHTML +
-      '<div class="sky-next-hook">💡 ' + nextGoalHint(profile) + '</div>' +
+      '<div class="sky-next-hook">' + nextGoalHint(profile) + '</div>' +
       '<div class="sky-lobby-actions">' +
         '<button type="button" class="btn sky-start-btn" id="sky-again-btn">🚀 再来一局</button>' +
-        '<button type="button" class="btn btn-soft" id="sky-gocmp-btn">🎒 去营地换装/开箱</button>' +
+        '<button type="button" class="btn btn-soft" id="sky-gocmp-btn">去营地</button>' +
+        '<button type="button" class="btn btn-soft" id="sky-end-lobby">返回大厅</button>' +
       '</div>';
   }
 
@@ -381,9 +409,8 @@
   function openCrateWithAnim(dom, profile, hooks) {
     if (!(profile.crates > 0)) return;
     profile.crates--;
-    dom.modal.hidden = false;
-    dom.modalBody.innerHTML =
-      '<div class="sky-crate-anim"><div class="sky-crate-box">🎁</div><h3>云海盲盒正在抖动开启…</h3></div>';
+    dom.openPanel(
+      '<div class="sky-crate-anim"><div class="sky-crate-box">🎁</div><h3>云海盲盒正在开启…</h3></div>');
     if (MT.sound) MT.sound.play('wild');
     setTimeout(function () {
       if (!dom.modalBody || !dom.modalBody.isConnected) return;
@@ -408,21 +435,21 @@
       hooks.onChanged();
       if (MT.sound) MT.sound.play('win');
       if (MT.confetti) MT.confetti.burst();
-      dom.modalBody.innerHTML = rewardHTML + '<div class="sky-lobby-actions"><button type="button" class="btn sky-start-btn" id="sky-crate-ok">太棒啦！收下奖励</button></div>';
+      dom.openPanel(rewardHTML + '<div class="sky-lobby-actions"><button type="button" class="btn sky-start-btn" id="sky-crate-ok">太棒啦！收下奖励</button></div>');
       dom.modalBody.querySelector('#sky-crate-ok').onclick = function () {
-        dom.modal.hidden = true;
         renderCamp(dom, profile, hooks);
+        dom.closePanel(dom.crateBanner.hidden ? dom.campClose : dom.crateBanner.querySelector('button'));
       };
     }, 1150);
   }
 
-  function renderPauseHTML(islandNum, runGems) {
-    return '<h3>⏸ 冒险暂停</h3>' +
-      '<p class="sky-modal-sub">当前第 ' + islandNum + ' 岛 · 本局已获 💎 ' + runGems + '</p>' +
+  function renderPauseHTML(islandNum, runGems, fighting) {
+    return '<h3 class="sky-panel-title">'+(fighting ? '对战暂停' : '冒险暂停')+'</h3>' +
+      '<p class="sky-modal-sub">第 ' + islandNum + (fighting ? ' 战' : ' 岛') + '　·　本局已获 💎 ' + runGems + '</p>' +
       '<div class="sky-lobby-actions">' +
-        '<button type="button" class="btn sky-start-btn" id="sky-resume-btn">继续冒险</button>' +
+        '<button type="button" class="btn sky-start-btn" id="sky-resume-btn">'+(fighting ? '继续对战' : '继续冒险')+'</button>' +
         '<button type="button" class="btn btn-soft" id="sky-restart-btn">重新开局</button>' +
-        '<button type="button" class="btn btn-soft" id="sky-quit-btn">返回营地</button>' +
+        '<button type="button" class="btn btn-soft" id="sky-quit-btn">返回大厅</button>' +
       '</div>';
   }
 

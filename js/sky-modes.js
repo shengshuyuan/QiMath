@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 MT.skyRenderer 实体、MT.skyMotion 姿态和玩家状态。
- * [OUTPUT]: MT.skyModes 提供五岛与独立对战的入口、冒险布置、碰撞、回位、金环加成、闪避与岛内装备结算。
+ * [OUTPUT]: MT.skyModes 提供五岛与独立对战的入口、冒险布置、碰撞、回位、金环加成、图腾连跳、闪避与岛内装备结算。
  * [POS]: 关卡层统一足球重置点与抛物命中时序。答题回调只执行一次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -486,13 +486,21 @@
     return false;
   }
 
+  // 连跳只计算腾空时命中的正确图腾。跑动、冲刺仍能正常通关。
+  function totemBonus(player, correct, item) {
+    var jumped = correct && item && player.y >= 0.25 && !(player.dash > 0);
+    var pair = jumped && player.totemLit;
+    player.totemLit = !!jumped && !pair;
+    return pair ? 3 : 0;
+  }
+
   function gemBonus(player, state) {
     var ring = state && state.shock;
     return (player.gift === 'star' ? 3 : 0) + (ring && ring.bonus && ring.rewarded ? 3 : 0);
   }
 
   MT.skyModes = {
-    takeHit: takeHit, gemBonus: gemBonus,
+    takeHit: takeHit, totemBonus: totemBonus, gemBonus: gemBonus,
     MODES: MODES,
     modeForIsland: modeForIsland,
     setupQuestion: setupQuestion,

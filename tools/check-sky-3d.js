@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * [INPUT]: 加载基础运算、存储、Three.js、离线模型、动作和关卡脚本。
- * [OUTPUT]: 校验双角色网格、每日任务、方块飞行、出题、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
+ * [OUTPUT]: 校验大厅选项、暂停与错题回顾、头模面数、双角色网格、触盾时序、战术奖励、图腾连跳、每日任务、方块飞行、出题、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
  * [POS]: 用模拟渲染器独立验证云海冒险规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,18 +29,58 @@ ctx.window = ctx;
 vm.createContext(ctx);
 
 ['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-daily.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
-  'vendor/three.min.js', 'sky-cast.js', 'sky-dragon.js', 'sky-explorer.js', 'sky-meshes.js', 'sky-art.js', 'sky-duel-art.js', 'sky-duel.js'].forEach(function (f) {
+  'vendor/three.min.js', 'sky-cast.js', 'sky-dragon.js', 'sky-scout.js', 'sky-explorer.js', 'sky-meshes.js', 'sky-art.js', 'sky-duel-art.js', 'sky-duel.js', 'sky-ui.js', 'sky-hud.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
 });
 
 var MT = ctx.MT;
 MT.progress = MT.storage.defaults();
 
+// 大厅的视觉顺序就是键盘顺序。结算只合并重复展示，保留作答历史。
+var profileUI = MT.skyAdaptive.createProfile();
+var lobbyHTML = MT.skyUI.buildShellHTML(profileUI,'addsub',false);
+assert.equal((lobbyHTML.match(/data-sky-mode=/g)||[]).length,7);
+assert.ok(lobbyHTML.indexOf('data-sky-mode="duel"') < lobbyHTML.indexOf('data-sky-mode="auto"'));
+assert.match(MT.skyUI.renderPauseHTML(2,10,true),/第 2 战/);
+assert.match(MT.skyUI.renderPauseHTML(2,10,false),/返回大厅/);
+var repeated = {resolved:'9 + 3 = 12',hint:'凑十'};
+var mistakes = [repeated,repeated,repeated,{resolved:'8 + 7 = 15',hint:'凑十'}];
+var review = MT.skyUI.renderEndRunHTML(1,0,profileUI,'addsub','duel',mistakes);
+assert.equal((review.match(/class="sky-note-row"/g)||[]).length,2);
+assert.equal(mistakes.length,4);
+assert.match(review,/sky-end-lobby/);
+
 // 对战单独进入。普通冒险保留五岛循环。
 assert.equal(MT.skyModes.modeForIsland(1,'duel').id, 'duel');
 assert.equal(MT.skyModes.modeForIsland(5,'auto').id, 'boss');
 assert.equal(MT.skyModes.modeForIsland(6,'auto').id, 'soccer');
 var duel = MT.skyDuel;
+// 选卡后的连对独立计数。失手灭火，最后一球仍可反击。
+[
+  [[true,true,true],[0,9,0]],
+  [[true,false,true,true],[0,0,0,9]],
+  [[true,false,true,false,true],[0,0,0,0,0]]
+].forEach(function (example) {
+  var battle={};
+  assert.deepEqual(example[0].map(function (ok) {return duel.resolveTactic(battle,'fire',ok);}),example[1]);
+});
+var finalBall = {ember:0};
+assert.equal(duel.resolveTactic(finalBall,'fire',true,true),0);
+assert.equal(finalBall.ember,0);
+assert.equal(duel.resolveTactic({ember:1},'fire',true,true),9);
+var heavy={};
+duel.resolveTactic(heavy,'quake',false);
+assert.equal(heavy.extra,undefined);
+duel.resolveTactic(heavy,'quake',true);
+duel.resolveTactic(heavy,'quake',true);
+assert.equal(heavy.extra,3);
+assert.equal(duel.resolveTactic({},'shield',true),0);
+var jumper={y:0.5,dash:0};
+assert.equal(MT.skyModes.totemBonus(jumper,true,{}),0);
+assert.equal(MT.skyModes.totemBonus(jumper,false,{}),0);
+assert.equal(MT.skyModes.totemBonus(jumper,true,{}),0);
+assert.equal(MT.skyModes.totemBonus(jumper,true,{}),3);
+assert.equal(jumper.totemLit,false);
 [10,15].forEach(function (limit) {
   [20,60,120].forEach(function (fps) {
     var turn = duel.round(limit), events = [];
@@ -58,13 +98,26 @@ var duel = MT.skyDuel;
   });
 });
 // 读秒结束前答题，飞行期间不再触发超时或接受第二次输入。
+[20,60,120].forEach(function (fps) {
+  [true,false].forEach(function (correct) {
+    var turn=duel.round(10), events=[];
+    duel.commit(turn,0,correct,2);
+    for (var i=0; i<2*fps; i++) {
+      var event=duel.advance(turn,1/fps);
+      if (event) events.push(event);
+      if (event==='parry') assert.ok(turn.age>=turn.guardAt && turn.age<turn.guardAt+1/fps+1e-8);
+      if (event==='impact') assert.ok(turn.age>=turn.impactAt && turn.age<turn.impactAt+1/fps+1e-8);
+    }
+    assert.deepEqual(events,correct ? ['parry','impact','done'] : ['impact','done']);
+  });
+});
 var lastMoment = duel.round(10);
 assert.equal(duel.advance(lastMoment,9.999),'warning');
 assert.equal(duel.commit(lastMoment,1,true,2),true);
 assert.equal(duel.commit(lastMoment,2,false,0),false);
 assert.equal(lastMoment.combo,true);
 assert.equal(lastMoment.index,1);
-assert.equal(duel.advance(lastMoment,0.5),undefined);
+assert.equal(duel.advance(lastMoment,0.5),'parry');
 assert.equal(duel.advance(lastMoment,0.05),'impact');
 assert.equal(duel.advance(lastMoment,0.7),undefined);
 assert.equal(duel.advance(lastMoment,0.2),'done');
@@ -121,6 +174,19 @@ chest.userData.lid.rotation.x = -1.55;
   ['redcap','astro','wizard','crown'].forEach(function (hat) {
     var rig=MT.skyMeshes.makePlayer(hat,avatar), T=ctx.THREE;
     assert.equal(!!rig.explorer,avatar==='scout');
+    if (rig.explorer) {
+      ['face','hair','smile','eye0Gloss','eye1Gloss'].forEach(function (part) {
+        assert.ok(rig.head.getObjectByName(part),part);
+      });
+      assert.equal(!!rig.head.getObjectByName('cap'),hat==='redcap');
+      if (hat==='redcap') {
+        var count=0;
+        rig.head.traverse(function (o) {
+          if (o.isMesh) count+=(o.geometry.index || o.geometry.attributes.position).count/3;
+        });
+        assert.ok(count>0 && count<16000);
+      }
+    }
     var r={dragon:rig,player:rig.root,worldGroup:new T.Group(),time:2,hitTime:-2,
       camera:new T.Group(),landing:new T.Mesh(),landedAt:-1,pulse:{visible:false}};
     MT.skyMotion.build(r);
@@ -131,6 +197,18 @@ chest.userData.lid.rotation.x = -1.55;
       assert.equal(rig.eyes.length,2);
       checkMesh(rig.root.clone());
     });
+    var steps=[];
+    MT.sound={ play:function (name) { steps.push(name); } };
+    var walker={x:0,z:0,y:0,vy:0,speed:6,dash:0};
+    r.step=0;
+    for (var i=0;i<60;i++) MT.skyMotion.pose(r,walker,1/60,0,1);
+    assert.deepEqual(steps,['foot','foot','foot','foot','foot']);
+    r.reduceMotion=true;
+    for (var j=0;j<60;j++) MT.skyMotion.pose(r,walker,1/60,0,1);
+    assert.equal(steps.length,5);
+    assert.equal(rig.legL.position.y,rig.legR.position.y);
+    assert.equal(rig.pack.rotation.x,0);
+    delete MT.sound;
     checkMesh(rig.root);
   });
 });
