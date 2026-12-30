@@ -4,7 +4,7 @@
  * [POS]: 离线入口，版本号控制静态资源更新。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-var CACHE_NAME = 'mt99-cache-v82';
+var CACHE_NAME = 'mt99-cache-v84';
 var AUDIO_CACHE = 'mt99-audio-v1';
 var ASSETS = [
   './',
@@ -36,6 +36,7 @@ var ASSETS = [
   './js/storage.js',
   './js/vendor/three.min.js',
   './js/sky-daily.js',
+  './js/sky-tables.js',
   './js/sky-adaptive.js',
   './js/sky-dragon.js',
   './js/sky-cast.js',

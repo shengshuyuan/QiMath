@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 sky-ui.js 的节点、答题回调、游戏状态和 MT.skyAdaptive 等级。
+ * [INPUT]: 读取 sky-ui.js 的节点、答题回调、游戏状态、MT.skyAdaptive 练习阶段和 MT.skyTables 口诀目标。
  * [OUTPUT]: MT.skyHUD.create 返回当前视图的节点、弹窗焦点与反馈方法。
  * [POS]: 同步大厅角色、任务、题卡、数字盘、跳跃提示、目标和半程装备与怪物战术选择。判题和计时由 sky-game.js 驱动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -264,7 +264,7 @@
         }
       }
       dom.islandBadge.textContent = '第 ' + S.islandNum + ' 岛 · ' + (S.modeDef ? S.modeDef.name : '');
-      dom.tierBadge.textContent = 'Lv.' + tier + ' ' + MT.skyAdaptive.TIER_NAMES[tier];
+      dom.tierBadge.textContent = 'Lv.' + tier + ' ' + MT.skyAdaptive.tierName(S.scope,tier);
       if (S.player.gift) dom.tierBadge.textContent = S.player.gift === 'shield' ? '🛡 护盾 ×1' : '💎 每题 +3';
       dom.gemsNum.textContent = p.gems;
 
@@ -370,6 +370,13 @@
     function lobbyStats(saveProfile) {
       var p = getProfile(), previous=p.daily;
       dom.statsStrip.innerHTML = MT.skyUI.renderLobbyStatsHTML(p, S.scope);
+      var isTable = S.scope==='mul' || S.scope==='div';
+      var goal = dom.lobby.querySelector('#sky-table-goal');
+      goal.textContent = '';
+      if (isTable && MT.skyAdaptive.getDomainTier(p,S.scope)<=7) {
+        goal.textContent = MT.skyTables.count(S.scope) < MT.skyTables.required
+          ? '表内练习目标 · 掌握 '+MT.skyTables.required+' 条口诀' : '口诀已达标，继续完成表内练习';
+      }
       var expanded = dom.questsStrip.querySelector('details[open]');
       dom.questsStrip.innerHTML = MT.skyUI.renderQuestsHTML(p);
       if (expanded) dom.questsStrip.querySelector('details').open=true;

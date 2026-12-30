@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * [INPUT]: 加载基础运算、存储、Three.js、离线模型、动作和关卡脚本。
- * [OUTPUT]: 校验大厅选项、暂停与错题回顾、头模面数、双角色网格、触盾时序、战术奖励、图腾连跳、每日任务、方块飞行、出题、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
+ * [OUTPUT]: 校验大厅选项、暂停与错题回顾、头模面数、双角色网格、触盾时序、战术奖励、图腾连跳、每日任务、方块飞行、乘除口诀覆盖率、错题复习与分阶、错题分流、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
  * [POS]: 用模拟渲染器独立验证云海冒险规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,7 +28,7 @@ var ctx = {
 ctx.window = ctx;
 vm.createContext(ctx);
 
-['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-daily.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
+['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-daily.js', 'sky-tables.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
   'vendor/three.min.js', 'sky-cast.js', 'sky-dragon.js', 'sky-scout.js', 'sky-explorer.js', 'sky-meshes.js', 'sky-art.js', 'sky-duel-art.js', 'sky-duel.js', 'sky-ui.js', 'sky-hud.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
 });
@@ -229,6 +229,17 @@ assert.ok(dailyProfile.daily.list.every(function(q){return !yesterday.includes(q
 MT.core.todayKey=originalDay;
 
 // 1. 验证所有任务范围（addsub/add/sub/mul/div/all）下 Tier 1~10 生成 2400 题的严谨性
+function fillFacts(progress,op,n) {
+  var bag = MT[op].bag(progress);
+  MT.mul.keys().slice(0,n).forEach(function (key) {
+    var f = MT.mul.parse(key);
+    bag.mastered[op==='mul' ? key : f.a*f.b+'d'+f.b] = true;
+  });
+}
+var beforeTables=MT.progress;
+MT.progress=MT.storage.defaults();
+fillFacts(MT.progress,'mul',45);
+fillFacts(MT.progress,'div',45);
 var scopes = ['addsub', 'add', 'sub', 'mul', 'div', 'all'];
 var totalChecked = 0;
 scopes.forEach(function (sc) {
@@ -236,6 +247,8 @@ scopes.forEach(function (sc) {
     var profile = MT.skyAdaptive.createProfile();
     profile.rating = 100 + (tier - 1) * 90 + 10;
     profile.tier = tier;
+    profile.tiers.addsub=profile.tiers.all=tier;
+    profile.tableProgress.mul=profile.tableProgress.div=(tier-1)*6;
     var session = MT.skyAdaptive.createSession(sc);
     for (var n = 0; n < 40; n++) {
       var q = MT.skyAdaptive.nextQuestion(profile, session);
@@ -244,10 +257,154 @@ scopes.forEach(function (sc) {
       assert.equal(q.choices.length, 3, '每题必须有 3 个候选数字');
       assert.ok(q.choices.indexOf(q.answer) !== -1, '正确答案必须在候选数字中: ' + q.expr);
       assert.equal(new Set(q.choices).size, 3, '候选数字不可重复: ' + JSON.stringify(q.choices));
+      if (q.op==='div' || q.op==='mul') {
+        var nums=q.resolved.match(/\d+/g).map(Number);
+        var left=q.op==='div' ? nums[2] : nums[0];
+        assert.equal(left*nums[1],q.op==='div' ? nums[0] : nums[2]);
+        assert.ok(nums[1]>=1 && nums[1]<=9);
+        if (tier<=7) assert.ok(left>=1 && left<=[0,3,5,6,7,8,9,9][tier]);
+        if (tier===8) assert.equal(left,10);
+        if (tier>=9) assert.ok(left>=11 && left<=(tier===9 ? 15 : q.op==='div' ? 18 : 24));
+        if (tier<7) assert.ok(!q.expr.includes('?'));
+      }
       totalChecked++;
     }
   }
 });
+
+// 旧高分、跨科和错题队列都不能跳过口诀。快答和慢答用同一条进度线。
+['mul','div'].forEach(function(op) {
+  MT.progress=MT.storage.defaults();
+  var a=MT.skyAdaptive, p=a.normalizeProfile({tiers:{mul:10,div:10,all:10},gems:99});
+  var session=a.createSession(op);
+  session.retryQueue.push({q:{op:op,expr:op==='mul'?'18 × 5':'90 ÷ 5'},wait:1});
+  assert.equal(a.getDomainTier(p,op),1);
+  for (var n=0;n<54;n++) {
+    var q=a.nextQuestion(p,session);
+    assert.equal(q.tier,1+Math.floor(n/6));
+    if (op==='div' && n>=42 && n<48) assert.equal(q.answer===10,n%2===0);
+    a.recordAnswer(p,session,q,true,n%2 ? 500 : 9500,false);
+    if (n%6===5) p=a.normalizeProfile(p);
+  }
+  assert.equal(a.getDomainTier(p,op),10);
+  assert.equal(a.getDomainTier(p,op==='mul'?'div':'mul'),1);
+  MT.progress=MT.storage.defaults();
+  var fresh=a.createProfile(), trial=a.createSession('all');
+  var item=a.nextQuestion(fresh,a.createSession(op));
+  a.recordAnswer(fresh,trial,item,true,300,true);
+  assert.equal(fresh.tableProgress[op],0);
+  a.recordAnswer(fresh,trial,item,true,300,false);
+  assert.equal(fresh.tableProgress[op],1);
+  a.recordAnswer(fresh,trial,item,false,300,false);
+  a.recordAnswer(fresh,trial,item,true,300,false);
+  assert.equal(fresh.tableProgress[op],0);
+});
+// 交换因数和互换除数、商只算一条。旧进度不能直接跳过乘 10 或商为 10。
+['mul','div'].forEach(function(op) {
+  var a=MT.skyAdaptive, t=MT.skyTables, other=op==='mul'?'div':'mul';
+  MT.progress=MT.storage.defaults();
+  var p=MT.progress.sky, session=a.createSession(op);
+  p.taskScope=op;
+  p.tableProgress[op]=60;
+  fillFacts(MT.progress,op,40);
+  if (op==='div') MT.progress.divMastered['6d2']=true;
+  assert.equal(t.count(op),40);
+  assert.equal(a.getDomainTier(p,op),7);
+  assert.equal(t.count(other),0);
+  assert.match(MT.skyUI.renderLobbyStatsHTML(p,op),/掌握口诀 40\/45/);
+  var backup=MT.storage.backup();
+  var q=a.nextQuestion(p,session);
+  assert.equal(q.tier,7);
+  assert.ok(q.syncKey);
+  a.recordAnswer(p,session,q,true,500,true);
+  a.recordAnswer(p,session,Object.assign({},q,{isBounty:true}),true,500,false);
+  a.recordAnswer(p,session,Object.assign({},q,{isRetry:true}),true,500,false);
+  assert.equal(t.count(op),40);
+  assert.equal(p.tableProgress[op],42);
+  var result=a.recordAnswer(p,session,q,true,500,false);
+  assert.equal(result.nextTier,8);
+  assert.equal(t.count(op),41);
+  assert.match(MT.skyUI.renderEndRunHTML(1,10,p,op,'duel',[]),/掌握口诀 41\/45/);
+  assert.equal(a.nextQuestion(p,session).resolved.split(' = ')[op==='mul'?0:1].split(' ')[0],'10');
+  var restored=MT.storage.readBackup(backup);
+  assert.equal(restored.sky.tier,7);
+  assert.equal(restored.sky.tableProgress[op],42);
+  assert.equal(t.count(op,restored),40);
+  var unlocked=MT.storage.backup();
+  MT.progress=MT.storage.defaults();
+  assert.equal(MT.storage.readBackup(unlocked).sky.tier,8);
+
+  // 答错后立即改对不算掌握，原方向需再独立答对两次。
+  var first=a.createProfile(), trial=a.createSession(op);
+  var k=op==='mul'?'2x3':'6d2';
+  var item={op:op,id:op+':test',syncKey:k,expr:op==='mul'?'2 × 3':'6 ÷ 2'};
+  if (op==='div') MT.progress.divMastered['6d3']=true;
+  a.recordAnswer(first,trial,item,true,500,false);
+  assert.equal(t.count(op),1);
+  a.recordAnswer(first,trial,item,false,500,false);
+  a.recordAnswer(first,trial,item,true,500,false);
+  assert.equal(t.count(op),0);
+  assert.equal(MT[op].bag(MT.progress).wrong[k].rightStreak,0);
+  for (var j=0;j<2;j++) {
+    trial=a.createSession(op);
+    var pair=t.pick(first,trial,op,1);
+    assert.equal(op==='mul'?MT.mul.canon(pair[0],pair[1]):pair[0]*pair[1]+'d'+pair[1],k);
+    a.recordAnswer(first,trial,Object.assign({},item,{isRetry:false}),true,500,false);
+    assert.equal(t.count(op),j);
+  }
+  assert.ok(!MT[op].bag(MT.progress).needs[k]);
+  assert.equal(t.count(other),0);
+
+  // 混合练习也按分科门槛过滤两位数题。答错后跌破 41 条，回到表内复习。
+  MT.progress=MT.storage.readBackup(unlocked);
+  p=MT.progress.sky;
+  a.recordAnswer(p,a.createSession('all'),q,false,500,false);
+  assert.equal(t.count(op),40);
+  assert.equal(a.getDomainTier(p,op),7);
+  var mixedSession=a.createSession('all');
+  mixedSession.retryQueue.push({q:{op:op,expr:op==='mul'?'10 × 4':'40 ÷ 4'},wait:1});
+  p.skyWrong=[{op:op,expr:op==='mul'?'10 × 4':'40 ÷ 4',answer:op==='mul'?40:10}];
+  for (var m=0;m<100;m++) {
+    var mixed=a.nextQuestion(p,mixedSession);
+    if (mixed.op==='mul' || mixed.op==='div') assert.ok(mixed.syncKey);
+  }
+
+  // 从零开始多轮模拟，跨局也要优先出新题。每六题重建会话。
+  for (var run=0;run<100;run++) {
+    MT.progress=MT.storage.defaults();
+    p=MT.progress.sky;
+    var seen=new Set();
+    for (var n=0;n<48;n++) {
+      if (n%6===0) session=a.createSession(op);
+      q=a.nextQuestion(p,session);
+      if (n<42) {
+        var nums=q.resolved.match(/\d+/g).map(Number);
+        seen.add(MT.mul.canon(op==='mul'?nums[0]:nums[2],nums[1]));
+        assert.equal(seen.size,n+1);
+        assert.ok(q.tier<=7);
+      }
+      if (n===42) assert.equal(q.tier,8);
+      a.recordAnswer(p,session,q,true,1300,false);
+    }
+    assert.equal(t.count(op),45);
+    assert.equal(a.getDomainTier(p,op),9);
+  }
+});
+var originalProgress=beforeTables;
+MT.progress=MT.storage.defaults();
+MT.progress.divWrong={'6d2':{},'81d9':{}};
+var oldSky=MT.skyAdaptive.normalizeProfile({skyWrong:[{op:'mul',expr:'21 × 4',answer:84}]});
+var gotBounty=false;
+vm.runInContext('var savedRandom=Math.random; Math.random=function(){return 0.1;}',ctx);
+for(var sample=0;sample<100;sample++) {
+  var oldQ=MT.skyAdaptive.nextQuestion(oldSky,MT.skyAdaptive.createSession('div'));
+  if (oldQ.isBounty) { assert.equal(oldQ.expr,'6 ÷ 2'); assert.equal(oldQ.answer,3); gotBounty=true; }
+  var addQ=MT.skyAdaptive.nextQuestion(oldSky,MT.skyAdaptive.createSession('addsub'));
+  assert.ok(['add','sub','addsub'].includes(addQ.op));
+}
+vm.runInContext('Math.random=savedRandom',ctx);
+assert.ok(gotBounty);
+MT.progress=originalProgress;
 
 // 2. 验证自适应定级与升阶曲线（快速全对从 Tier 4 跃升至高段位）
 var fastProfile = MT.skyAdaptive.createProfile();
@@ -430,9 +587,15 @@ MT.progress.sky.pet = 'fox';
 MT.progress.sky.avatar='dragon';
 MT.progress.sky.daily=dailyProfile.daily;
 MT.progress.sky.unlockedPets.push('fox');
+MT.progress.sky.tableProgress={mul:42,div:17};
 var backupStr = MT.storage.backup();
 var restored = MT.storage.readBackup(backupStr);
 assert.equal(restored.sky.gems, 88);
+assert.equal(restored.sky.tableProgress.mul,42);
+assert.equal(restored.sky.tableProgress.div,17);
+var badCourse=JSON.parse(backupStr);
+badCourse.progress.sky.tableProgress.div=61;
+assert.throws(function(){MT.storage.readBackup(JSON.stringify(badCourse));});
 assert.equal(restored.sky.pet, 'fox');
 assert.equal(restored.sky.avatar,'dragon');
 assert.ok(MT.skyDaily.valid(restored.sky.daily));
@@ -440,6 +603,8 @@ var invalid=JSON.parse(backupStr);
 invalid.progress.sky.daily.list[0].id='constructor';
 assert.throws(function(){MT.storage.readBackup(JSON.stringify(invalid));});
 var legacy = JSON.parse(backupStr);
+delete legacy.progress.sky.tableProgress;
+assert.equal(MT.storage.readBackup(JSON.stringify(legacy)).sky.tableProgress.mul,0);
 delete legacy.progress.sky.avatar;
 delete legacy.progress.sky.daily;
 assert.equal(MT.storage.readBackup(JSON.stringify(legacy)).sky.avatar,'scout');
@@ -447,4 +612,4 @@ delete legacy.progress.sky;
 var restoredLegacy = MT.storage.readBackup(JSON.stringify(legacy));
 assert.equal(restoredLegacy.sky.pet, 'bunny', '旧备份缺少 sky 字段时应自动补全默认值');
 
-console.log('check-sky-3d: ok (' + totalChecked + ' generated problems across +-/*, adaptive up/down, 5 island modes, gate at 20/60/120 fps, backup compat)');
+console.log('check-sky-3d: ok (' + totalChecked + ' generated problems across +-/*, 200 table runs, 40/41 mastery gate, adaptive up/down, 5 island modes, gate at 20/60/120 fps, backup compat)');

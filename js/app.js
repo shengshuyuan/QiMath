@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 MT 路由、课程与本地学习进度。
+ * [INPUT]: 读取 MT 路由、课程、云海练习阶段与本地学习进度。
  * [OUTPUT]: 初始化应用，同步目录、面板和设置。
  * [POS]: 应用入口，连接导航与各课程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -219,9 +219,10 @@
     var skyBanner = document.getElementById('sky-hero-banner');
     if (skyBanner && MT.progress && MT.progress.sky && MT.skyAdaptive) {
       var sk = MT.progress.sky;
-      var tName = MT.skyAdaptive.TIER_NAMES[sk.tier] || '云海新星';
+      var level = MT.skyAdaptive.getDomainTier(sk,sk.taskScope);
+      var tName = MT.skyAdaptive.tierName(sk.taskScope,level) || '云海新星';
       var copy = skyBanner.querySelector('#sky-hero-sub');
-      if (copy) copy.textContent = 'Lv.' + sk.tier + ' ' + tName + ' · 最高第 ' + Math.max(1, sk.bestIsland) + ' 岛';
+      if (copy) copy.textContent = 'Lv.' + level + ' ' + tName + ' · 最高第 ' + Math.max(1, sk.bestIsland) + ' 岛';
     }
     var last = MT.navigation.parse(MT.progress.settings.lastLocation);
     var resume = document.getElementById('btn-continue');

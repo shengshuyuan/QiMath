@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on localStorage, window.MT.navigation, window.MT.mul, window.MT.skyAdaptive, window.MT.skyDaily
  * [OUTPUT]: provides MT.storage (load, save, flush, reset, backup, readBackup, importBackup, defaults)
- * [POS]: Single persistence & strict backup-validation layer for mt99.progress.v1 across all QiMath courses and 3D Sky Islands.
+ * [POS]: 持久化并校验 mt99.progress.v1。先恢复题本，再按本次导入的记录计算乘除阶段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
@@ -73,8 +73,9 @@
         rating: 370,
         tier: 4,
         placementLeft: 5,
+        tableProgress: { mul: 0, div: 0 },
         ratings: { addsub: 370, mul: 280, div: 250, all: 340 },
-        tiers: { addsub: 4, mul: 3, div: 2, all: 4 },
+        tiers: { addsub: 4, mul: 1, div: 1, all: 4 },
         placements: { addsub: 5, mul: 5, div: 5, all: 5 },
         gems: 0,
         bestIsland: 0,
@@ -254,7 +255,7 @@
     }
     if (data.sky && typeof data.sky === 'object' && !Array.isArray(data.sky)) {
       if (MT.skyAdaptive && MT.skyAdaptive.normalizeProfile) {
-        d.sky = MT.skyAdaptive.normalizeProfile(data.sky);
+        d.sky = MT.skyAdaptive.normalizeProfile(data.sky, d);
       } else {
         var sk = data.sky;
         if (typeof sk.rating === 'number' && Number.isFinite(sk.rating)) d.sky.rating = Math.max(100, Math.min(1000, Math.round(sk.rating)));
@@ -265,6 +266,10 @@
             if (typeof sk.ratings[k] === 'number' && Number.isFinite(sk.ratings[k])) d.sky.ratings[k] = Math.max(100, Math.min(1000, Math.round(sk.ratings[k])));
           });
         } else d.sky.ratings.addsub = d.sky.rating;
+        ['mul','div'].forEach(function (op) {
+          var n=sk.tableProgress && sk.tableProgress[op];
+          if (Number.isSafeInteger(n)) d.sky.tableProgress[op]=Math.max(0,Math.min(60,n));
+        });
         if (sk.placements && typeof sk.placements === 'object') {
           SKY_DOMAINS.forEach(function (k) {
             if (typeof sk.placements[k] === 'number' && Number.isFinite(sk.placements[k])) d.sky.placements[k] = Math.max(0, Math.min(5, Math.floor(sk.placements[k])));
@@ -336,7 +341,7 @@
     });
     if (p.sky !== undefined) {
       requireValid(record(p.sky));
-      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'avatar', 'daily', 'relaxMode', 'skyWrong', 'quests'];
+      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'tableProgress', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'avatar', 'daily', 'relaxMode', 'skyWrong', 'quests'];
       Object.keys(p.sky).forEach(function (k) { requireValid(skyAllowed.indexOf(k) !== -1); });
       if (p.sky.rating !== undefined) requireValid(number(p.sky.rating) && p.sky.rating >= 100 && p.sky.rating <= 1000);
       if (p.sky.tier !== undefined) requireValid(number(p.sky.tier) && p.sky.tier >= 1 && p.sky.tier <= 10);
@@ -370,6 +375,10 @@
       if (p.sky.tiers !== undefined) {
         requireValid(record(p.sky.tiers));
         Object.keys(p.sky.tiers).forEach(function (k) { requireValid(SKY_DOMAINS.indexOf(k) !== -1 && number(p.sky.tiers[k]) && p.sky.tiers[k] >= 1 && p.sky.tiers[k] <= 10); });
+      }
+      if (p.sky.tableProgress !== undefined) {
+        numericRecord(p.sky.tableProgress,['mul','div']);
+        requireValid(p.sky.tableProgress.mul<=60 && p.sky.tableProgress.div<=60);
       }
       if (p.sky.placements !== undefined) {
         requireValid(record(p.sky.placements));

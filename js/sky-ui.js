@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 MT.skyDaily 每日挑战、MT.skyAdaptive 段位和 MT.skyModes 岛屿。
+ * [INPUT]: 读取 MT.skyDaily 每日挑战、MT.skyTables 口诀掌握数、MT.skyAdaptive 练习阶段和 MT.skyModes 岛屿。
  * [OUTPUT]: 提供 MT.skyUI 玩法图标、选项分组、对战题卡、暂停与结算面板、装备目录与悬赏计算。
  * [POS]: 云海冒险视图，由 sky-game.js 绑定交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -202,7 +202,7 @@
           '<div class="sky-setup">' +
             '<div class="sky-section-label">选择玩法<span id="sky-mode-tip" role="status"></span></div>' +
             '<div class="sky-pill-row" id="sky-mode-row" role="group" aria-label="选择玩法">' + modeButtons + '</div>' +
-            '<div class="sky-section-label">练习内容</div>' +
+            '<div class="sky-section-label">练习内容<small id="sky-table-goal" role="status"></small></div>' +
             '<div class="sky-pill-row" id="sky-scope-row" role="group" aria-label="练习内容">' + scopeButtons + '</div>' +
             '<div class="sky-pace-row" role="group" aria-label="冒险计时">' +
               '<button type="button" class="sky-pill' + (!profile.relaxMode ? ' is-on' : '') + '" data-sky-pace="timed">限时挑战 · 60 秒</button>' +
@@ -276,6 +276,12 @@
       '<details class="sky-contracts"><summary>冒险悬赏</summary>'+list(ensureQuests(profile))+'</details>';
   }
 
+  function tierChip(scope,tier) {
+    var label = '当前段位';
+    if (scope==='mul' || scope==='div') label = '掌握口诀 ' + MT.skyTables.count(scope) + '/' + MT.skyTables.total;
+    return '<div class="sky-stat-chip"><span>'+label+'</span><b>Lv.'+tier+' '+MT.skyAdaptive.tierName(scope,tier)+'</b></div>';
+  }
+
   function renderEndRunHTML(islandNum, runGems, profile, scope, reason, wrongs) {
     var tier = MT.skyAdaptive.getDomainTier(profile, scope);
     var title = reason === 'time' ? '时间到，冒险结束！' : reason === 'duel' ? '本场对战结束' : '本次冒险结束';
@@ -296,7 +302,7 @@
       '<div class="sky-stats-strip">' +
         '<div class="sky-stat-chip"><span>'+(reason==='duel' ? '对战进度' : '抵达岛屿')+'</span><b>第 ' + islandNum + (reason==='duel' ? ' 战' : ' 岛')+'</b></div>' +
         '<div class="sky-stat-chip"><span>本局宝石</span><b>💎 +' + runGems + '</b></div>' +
-        '<div class="sky-stat-chip"><span>当前段位</span><b>Lv.' + tier + ' ' + MT.skyAdaptive.TIER_NAMES[tier] + '</b></div>' +
+        tierChip(scope,tier) +
         '<div class="sky-stat-chip"><span>待开盲盒</span><b>🎁 ' + (profile.crates || 0) + ' 个</b></div>' +
       '</div>' +
       notesHTML +
@@ -463,8 +469,7 @@
 
   function renderLobbyStatsHTML(profile, scope) {
     var tier = MT.skyAdaptive.getDomainTier(profile, scope);
-    var tierName = MT.skyAdaptive.TIER_NAMES[tier] || '云海新星';
-    return '<div class="sky-stat-chip"><span>当前段位</span><b>Lv.' + tier + ' ' + tierName + '</b></div>' +
+    return tierChip(scope,tier) +
       '<div class="sky-stat-chip"><span>最高岛屿</span><b>第 ' + Math.max(1, profile.bestIsland) + ' 岛</b></div>' +
       '<div class="sky-stat-chip"><span>蓝宝石</span><b>💎 ' + profile.gems + '</b></div>' +
       '<div class="sky-stat-chip"><span>最高连对</span><b>🔥 ' + profile.bestStreak + '</b></div>';

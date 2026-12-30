@@ -1,7 +1,7 @@
 /**
- * [INPUT]: depends on MT.core, MT.add, MT.sub, MT.mul, MT.div, MT.progress, MT.storage, MT.skyDaily
- * [OUTPUT]: provides MT.skyAdaptive (domain-isolated ratings, 10-tier curriculum, spoiler-free scaffold hints, diagnostic distractors, skyWrong persistence)
- * [POS]: Adaptive mastery & pedagogical engine for Wilder's 3D Sky Islands. Separates math pedagogy from 3D rendering and gameplay.
+ * [INPUT]: 读取 MT.skyTables、四则题库、MT.progress、MT.storage 和 MT.skyDaily。
+ * [OUTPUT]: MT.skyAdaptive 提供分科定级、分阶出题、提示、干扰项与错题同步。
+ * [POS]: 连接主站题本和冒险回合，独立于场景渲染。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function (MT) {
@@ -59,11 +59,12 @@
 
   function createProfile() {
     return {
+      tableProgress: { mul: 0, div: 0 },
       rating: 370,
       tier: 4,
       placementLeft: 5,
       ratings: { addsub: 370, mul: 280, div: 250, all: 340 },
-      tiers: { addsub: 4, mul: 3, div: 2, all: 4 },
+      tiers: { addsub: 4, mul: 1, div: 1, all: 4 },
       placements: { addsub: 5, mul: 5, div: 5, all: 5 },
       gems: 0,
       bestIsland: 0,
@@ -85,7 +86,7 @@
     };
   }
 
-  function normalizeProfile(raw) {
+  function normalizeProfile(raw, progress) {
     var d = createProfile();
     if (!raw || typeof raw !== 'object') return d;
     if (typeof raw.rating === 'number' && isFinite(raw.rating)) {
@@ -142,6 +143,11 @@
     }
     d.trail = d.unlockedTrails.indexOf(raw.trail) !== -1 ? raw.trail : 'star';
     if (raw.taskScope && TASK_SCOPES[raw.taskScope]) d.taskScope = raw.taskScope;
+    ['mul','div'].forEach(function (op) {
+      var n = raw.tableProgress && raw.tableProgress[op];
+      if (Number.isSafeInteger(n)) d.tableProgress[op] = tables.limitProgress(n,op,progress);
+      d.tiers[op]=practiceTier(d,op,progress);
+    });
     d.avatar = raw.avatar === 'dragon' ? 'dragon' : 'scout';
     d.relaxMode = !!raw.relaxMode;
     if (Array.isArray(raw.skyWrong)) {
@@ -151,14 +157,17 @@
     }
     if (MT.skyDaily) d.daily=MT.skyDaily.restore(raw.daily);
     if (Array.isArray(raw.quests)) d.quests = raw.quests.slice(0, 3);
+    if (d.taskScope==='mul' || d.taskScope==='div') d.tier=d.tiers[d.taskScope];
     return d;
   }
 
+  var tables = MT.skyTables, practiceTier = tables.tier;
+
   function getDomainTier(profile, scope) {
     var dom = domainOf(scope || profile.taskScope);
+    if (dom==='mul' || dom==='div') return practiceTier(profile,dom);
     if (profile.tiers && typeof profile.tiers[dom] === 'number') return clamp(profile.tiers[dom], 1, 10);
-    var r = (profile.ratings && profile.ratings[dom]) || profile.rating || 370;
-    return tierFromRating(r);
+    return tierFromRating((profile.ratings && profile.ratings[dom]) || profile.rating || 370);
   }
 
   function createSession(scope) {
@@ -169,6 +178,8 @@
       rightStreak: 0,
       retryQueue: [],
       recentIds: [],
+      recentFacts: {mul:[],div:[]},
+      tableTurns: {mul:0,div:0},
       sessionWrongs: [] // 供结算页「本局成长笔记」复盘
     };
   }
@@ -268,6 +279,7 @@
       if (b > 2) return '想 ' + a + ' 的口诀：' + a + ' × ' + (b - 1) + ' = ' + (a * (b - 1)) + '，再多加 1 个 ' + a + ' 是多少？';
       return '表示 ' + b + ' 个 ' + a + ' 相加，算一算合起来是多少？';
     }
+    if (a===10) return '想一想，' + b + ' 个十合起来是多少？';
     var tens = a - (a % 10);
     return '拆分算：先算 ' + tens + ' × ' + b + ' = ' + (tens * b) + '，再加 ' + (a % 10) + ' × ' + b + ' 是多少？';
   }
@@ -399,36 +411,37 @@
     };
   }
 
-  function makeMul(tier, isBounty, forcedKey) {
-    var a, b;
-    if (forcedKey && MT.mul) {
-      var parsed = MT.mul.parse(forcedKey);
-      a = parsed.a; b = parsed.b;
-    } else if (tier <= 2) { a = randInt(2, 5); b = randInt(2, 5); }
-    else if (tier <= 4) { a = randInt(2, 6); b = randInt(2, 9); }
-    else if (tier <= 7) { a = randInt(3, 9); b = randInt(3, 9); }
-    else if (tier <= 9) {
-      if (Math.random() < 0.45) {
-        a = randInt(3, 9); b = randInt(3, 9);
-        var prod = a * b;
-        return {
-          id: 'mul:' + a + 'x?=' + prod,
-          op: 'mul',
-          syncKey: MT.mul ? MT.mul.canon(a, b) : null,
-          tier: tier,
-          expr: a + ' × ? = ' + prod,
-          resolved: a + ' × ' + b + ' = ' + prod,
-          answer: b,
-          speech: a + '乘几等于' + prod,
-          hint: '想 ' + a + ' 的乘法口诀：哪一句的得数是 ' + prod + '？',
-          isBounty: !!isBounty,
-          choices: buildChoices(b, 3, 'div', { a: a, b: b }),
-          timeBonus: 5
-        };
-      }
-      a = randInt(11, 19); b = randInt(2, 5);
-    } else {
-      a = randInt(12, 24); b = randInt(3, 6);
+  // 同一组数生成互逆题。第二个数为除数，第一个数为商，口诀阶段两者都不超过 9。
+  var tableMax = tables.limits;
+  function tierName(scope,tier) {
+    if (scope!=='mul' && scope!=='div') return TIER_NAMES[tier];
+    if (tier<=5) return tableMax[tier]+' 以内口诀';
+    if (tier===6) return scope==='mul' ? '九九口诀' : '表内除法';
+    if (tier===7) return '口诀填空';
+    if (tier===8) return scope==='mul' ? '乘 10' : '商是 10';
+    return scope==='mul' ? '两位数乘法' : '两位数商';
+  }
+
+  function makeMul(tier, isBounty, forcedKey, nums) {
+    var parsed = forcedKey && MT.mul.parse(forcedKey);
+    if (parsed) nums = [parsed.a,parsed.b];
+    var a=nums[0], b=nums[1];
+    if (!parsed && tier===7 && Math.random()<0.25) {
+      var prod = a * b;
+      return {
+        id: 'mul:' + a + 'x?=' + prod,
+        op: 'mul',
+        syncKey: MT.mul ? MT.mul.canon(a, b) : null,
+        tier: tier,
+        expr: a + ' × ? = ' + prod,
+        resolved: a + ' × ' + b + ' = ' + prod,
+        answer: b,
+        speech: a + '乘几等于' + prod,
+        hint: '想 ' + a + ' 的乘法口诀：哪一句的得数是 ' + prod + '？',
+        isBounty: !!isBounty,
+        choices: buildChoices(b, 3, 'div', { a: a, b: b }),
+        timeBonus: 5
+      };
     }
     var ans = a * b;
     return {
@@ -447,33 +460,25 @@
     };
   }
 
-  function makeDiv(tier, isBounty, forcedKey) {
-    var d, q, m;
-    if (forcedKey && MT.div) {
-      var parsed = MT.div.parse(forcedKey);
-      m = parsed.m; d = parsed.d; q = parsed.q;
-    } else if (tier <= 3) { d = randInt(2, 5); q = randInt(2, 6); m = d * q; }
-    else if (tier <= 6) { d = randInt(2, 9); q = randInt(2, 9); m = d * q; }
-    else if (tier <= 8) {
-      d = randInt(3, 9); q = randInt(3, 9); m = d * q;
-      if (Math.random() < 0.4) {
-        return {
-          id: 'div:' + m + '/?=' + q,
-          op: 'div',
-          syncKey: m + 'd' + d,
-          tier: tier,
-          expr: m + ' ÷ ? = ' + q,
-          resolved: m + ' ÷ ' + d + ' = ' + q,
-          answer: d,
-          speech: m + '除以几等于' + q,
-          hint: '想乘法口诀：几乘 ' + q + ' 等于 ' + m + '？',
-          isBounty: !!isBounty,
-          choices: buildChoices(d, 3, 'div', { a: m, b: q }),
-          timeBonus: 5
-        };
-      }
-    } else {
-      d = randInt(2, 9); q = randInt(11, 18); m = d * q;
+  function makeDiv(tier, isBounty, forcedKey, nums) {
+    var parsed = forcedKey && MT.div.parse(forcedKey);
+    if (parsed) nums = [parsed.quot,parsed.divisor];
+    var q=nums[0], d=nums[1], m=q*d;
+    if (!parsed && tier===7 && Math.random()<0.25) {
+      return {
+        id: 'div:' + m + '/?=' + q,
+        op: 'div',
+        syncKey: m + 'd' + d,
+        tier: tier,
+        expr: m + ' ÷ ? = ' + q,
+        resolved: m + ' ÷ ' + d + ' = ' + q,
+        answer: d,
+        speech: m + '除以几等于' + q,
+        hint: '想乘法口诀：几乘 ' + q + ' 等于 ' + m + '？',
+        isBounty: !!isBounty,
+        choices: buildChoices(d, 3, 'div', { a: m, b: q }),
+        timeBonus: 5
+      };
     }
     return {
       id: 'div:' + m + '/' + d,
@@ -484,7 +489,8 @@
       resolved: m + ' ÷ ' + d + ' = ' + q,
       answer: q,
       speech: m + '除以' + d + '等于多少',
-      hint: '想乘法算除法：' + d + ' 乘几等于 ' + m + '？',
+      hint: q>10 ? '先分出 '+(10*d)+'，每份有 10。剩下的 '+(m-10*d)+' 再分成 '+d+' 份，每份还能加几？' :
+        '想乘法算除法：' + d + ' 乘几等于 ' + m + '？',
       isBounty: !!isBounty,
       choices: buildChoices(q, 3, 'div', { a: m, b: d }),
       timeBonus: clamp(3 + tier * 0.2, 3, 5)
@@ -528,11 +534,28 @@
     return makeChainAddSub(tier);
   }
 
+  // 复习题也要符合当前上限。保留超纲错题，等练到对应阶段再取。
+  function allowedFact(profile,op,a,b) {
+    var tier=practiceTier(profile,op), max=tableMax[tier];
+    if (op==='div') max=Math.min(max,18);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a<1 || b<1 || a>max || b>Math.min(max,9)) return false;
+    return a<=10 || b<=(tier===9 ? 5 : 6);
+  }
+  function eligible(profile,ops,w) {
+    if (w.op==='addsub') return ops.includes('add') && ops.includes('sub');
+    if (!ops.includes(w.op)) return false;
+    if (w.op!=='mul' && w.op!=='div') return true;
+    var parts=/^(\d+) (×|÷) (\d+|\?)(?: = (\d+))?$/.exec(w.expr);
+    if (!parts || parts[2] !== (w.op==='div' ? '÷' : '×') || (parts[3]==='?' && practiceTier(profile,w.op)<7)) return false;
+    var b=parts[3]==='?' ? w.answer : Number(parts[3]);
+    return allowedFact(profile,w.op,w.op==='div' ? Number(parts[1])/b : Number(parts[1]),b);
+  }
+
   function pickBountyFromWrong(profile, ops, tier) {
     if (Math.random() > 0.30) return null;
     // 优先抽取高阶持久化错题 skyWrong
     if (profile.skyWrong && profile.skyWrong.length) {
-      var matching = profile.skyWrong.filter(function (w) { return ops.indexOf(w.op) !== -1 || ops.length >= 2; });
+      var matching = profile.skyWrong.filter(function (w) { return eligible(profile,ops,w); });
       if (matching.length && Math.random() < 0.5) {
         var sw = pick(matching);
         return {
@@ -557,8 +580,14 @@
     var pool = [];
     if (ops.indexOf('add') !== -1 && p.addWrong) Object.keys(p.addWrong).forEach(function (k) { pool.push({ op: 'add', key: k }); });
     if (ops.indexOf('sub') !== -1 && p.subWrong) Object.keys(p.subWrong).forEach(function (k) { pool.push({ op: 'sub', key: k }); });
-    if (ops.indexOf('mul') !== -1 && p.wrong) Object.keys(p.wrong).forEach(function (k) { pool.push({ op: 'mul', key: k }); });
-    if (ops.indexOf('div') !== -1 && p.divWrong) Object.keys(p.divWrong).forEach(function (k) { pool.push({ op: 'div', key: k }); });
+    if (ops.includes('mul') && p.wrong) Object.keys(p.wrong).forEach(function (k) {
+      var x=MT.mul.parse(k);
+      if (allowedFact(profile,'mul',x.a,x.b)) pool.push({ op: 'mul', key: k });
+    });
+    if (ops.includes('div') && p.divWrong) Object.keys(p.divWrong).forEach(function (k) {
+      var x=MT.div.parse(k);
+      if (x.n===x.divisor*x.quot && allowedFact(profile,'div',x.quot,x.divisor)) pool.push({ op: 'div', key: k });
+    });
     if (!pool.length) return null;
     var chosen = pick(pool);
     if (chosen.op === 'add' && MT.add) { var fa = MT.add.parse(chosen.key); return makeAdd(fa.a, fa.b, null, tier, true); }
@@ -578,15 +607,18 @@
       session.retryQueue[i].wait--;
       if (session.retryQueue[i].wait <= 0) {
         var retryItem = session.retryQueue.splice(i, 1)[0].q;
+        if (!eligible(profile,ops,retryItem)) { i--; continue; }
         retryItem.isRetry = true;
         retryItem.choices = shuffle(retryItem.choices);
+        tables.remember(session,retryItem);
         return retryItem;
       }
     }
 
     // 2. 黄金错题悬赏
     var bounty = pickBountyFromWrong(profile, ops, tier);
-    if (bounty && session.recentIds.indexOf(bounty.id) === -1) {
+    if (bounty && session.recentIds.indexOf(bounty.id) === -1 && !tables.recent(session,bounty)) {
+      tables.remember(session,bounty);
       recordRecentId(session, bounty.id);
       return bounty;
     }
@@ -600,10 +632,14 @@
 
       if (chosenOp === 'add') q = generateAddByTier(tier);
       else if (chosenOp === 'sub') q = generateSubByTier(tier);
-      else if (chosenOp === 'mul') q = makeMul(tier, false);
-      else q = makeDiv(tier, false);
+      else {
+        var level = practiceTier(profile,chosenOp);
+        var nums = tables.pick(profile,session,chosenOp,level);
+        q = chosenOp==='mul' ? makeMul(level,false,null,nums) : makeDiv(level,false,null,nums);
+      }
       if (session.recentIds.indexOf(q.id) === -1) break;
     }
+    tables.remember(session,q);
     recordRecentId(session, q.id);
     return q;
   }
@@ -621,15 +657,22 @@
       if (mod && mod.bag) {
         var book = mod.bag(p);
         var k = question.syncKey;
+        var table = question.op==='mul' || question.op==='div';
         if (isCorrect && !usedHint) {
+          if (p.stats) p.stats.totalCorrect = (p.stats.totalCorrect || 0) + 1;
+          if (table && (question.isRetry || question.isBounty)) return;
           if (book.wrong && book.wrong[k]) {
             book.wrong[k].rightStreak = (book.wrong[k].rightStreak || 0) + 1;
             if (book.wrong[k].rightStreak >= 2) { delete book.wrong[k]; if (book.mastered) book.mastered[k] = true; }
           } else if (book.mastered) {
             book.mastered[k] = true;
           }
-          if (p.stats) p.stats.totalCorrect = (p.stats.totalCorrect || 0) + 1;
+          if (table && book.mastered[k]) delete book.needs[k];
         } else if (!isCorrect) {
+          if (table) {
+            delete book.mastered[k];
+            book.needs[k] = true;
+          }
           if (book.wrong) {
             var cur = book.wrong[k] || { wrongCount: 0, rightStreak: 0, lastAt: 0, fromLevel: 1 };
             cur.wrongCount = (cur.wrongCount || 0) + 1;
@@ -665,8 +708,14 @@
     if (!profile.tiers) profile.tiers = { addsub: tierFromRating(profile.ratings.addsub), mul: tierFromRating(profile.ratings.mul), div: tierFromRating(profile.ratings.div), all: tierFromRating(profile.ratings.all) };
     if (!profile.placements) profile.placements = { addsub: profile.placementLeft || 0, mul: 5, div: 5, all: 5 };
 
+    var prevTier=getDomainTier(profile,session.scope);
+    var op=question.op;
+    var table = op==='mul' || op==='div';
+    var previous = table && practiceTier(profile,op);
+    syncWrongRecords(profile, question, isCorrect, usedHint);
+    if (table) tables.record(profile,question,isCorrect,usedHint,previous);
     var curRating = profile.ratings[dom] || 370;
-    var prevTier = profile.tiers[dom] || tierFromRating(curRating);
+    var ratingTier = profile.tiers[dom] || tierFromRating(curRating);
     var isPlacement = (profile.placements[dom] || 0) > 0;
     var targetMs = 2600 + prevTier * 480;
     var clampedThink = clamp(thinkMs || 3000, 300, 18000);
@@ -702,25 +751,22 @@
 
     var nextRating = clamp(Math.round(curRating + delta), RATING_MIN, RATING_MAX);
     profile.ratings[dom] = nextRating;
-    var nextTier = isPlacement ? tierFromRating(nextRating) : tierWithHysteresis(nextRating, prevTier);
-    profile.tiers[dom] = nextTier;
-
+    if (dom!=='mul' && dom!=='div') profile.tiers[dom] = isPlacement ? tierFromRating(nextRating) : tierWithHysteresis(nextRating, ratingTier);
+    var nextTier=getDomainTier(profile,session.scope);
     // 同步主展示字段（方便首页横幅与旧代码读取）
     profile.rating = nextRating;
     profile.tier = nextTier;
     profile.placementLeft = profile.placements[dom];
-
-    syncWrongRecords(profile, question, isCorrect, usedHint);
 
     var direction = nextTier > prevTier ? 'up' : (nextTier < prevTier ? 'down' : 'same');
     return {
       prevTier: prevTier,
       nextTier: nextTier,
       direction: direction,
-      tierName: TIER_NAMES[nextTier],
+      tierName: tierName(session.scope,nextTier),
       comfortTimeBonus: direction === 'down' ? 8 : 0,
       coachMsg: direction === 'up'
-        ? ('太厉害了！晋升到「' + TIER_NAMES[nextTier] + '」（Lv.' + nextTier + '）！')
+        ? ('太厉害了！晋升到「' + tierName(session.scope,nextTier) + '」（Lv.' + nextTier + '）！')
         : direction === 'down'
           ? '风有点大，我们先稳住节奏！赠送 +8 秒云海护盾～'
           : ''
@@ -728,7 +774,7 @@
   }
 
   MT.skyAdaptive = {
-    TIER_NAMES: TIER_NAMES,
+    TIER_NAMES: TIER_NAMES, tierName: tierName,
     TASK_SCOPES: TASK_SCOPES,
     VALID_PETS: VALID_PETS,
     VALID_HATS: VALID_HATS,

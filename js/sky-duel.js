@@ -284,7 +284,8 @@
       S.modeState.counterBonus=resolveTactic(S.modeState,S.player.gift,turn.correct,S.islandFreed===goals-1);
       var gain = S.runGems;
       if (turn.index < 0) {
-        // 超时只影响战斗，不能把没提交的答案写进错题本。
+        // 超时重试不算独立掌握，也不把未提交的答案写进错题本。
+        if (S.question.op==='mul' || S.question.op==='div') S.question.isRetry=true;
         S.streak = 0;
         MT.skyModes.takeHit(S);
         hud.render();
