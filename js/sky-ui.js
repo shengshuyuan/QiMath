@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 MT.skyDaily 每日挑战、MT.skyTables 口诀掌握数、MT.skyAdaptive 练习阶段和 MT.skyModes 岛屿。
+ * [INPUT]: 读取 MT.skyJuniorUI 控件、MT.skyJunior 进度、MT.skyDaily 挑战、MT.skyTables 口诀、MT.skyAdaptive 阶段和 MT.skyModes 岛屿。
  * [OUTPUT]: 提供 MT.skyUI 玩法图标、选项分组、对战题卡、暂停与结算面板、装备目录与悬赏计算。
  * [POS]: 云海冒险视图，由 sky-game.js 绑定交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -199,7 +199,7 @@
           '<p>算出答案，点数字牌，向下一座岛出发！</p>' +
         '</div>' +
         '<div class="sky-deck">' +
-          '<div class="sky-setup">' +
+          '<div class="sky-setup">' + MT.skyJuniorUI.controls() +
             '<div class="sky-section-label">选择玩法<span id="sky-mode-tip" role="status"></span></div>' +
             '<div class="sky-pill-row" id="sky-mode-row" role="group" aria-label="选择玩法">' + modeButtons + '</div>' +
             '<div class="sky-section-label">练习内容<small id="sky-table-goal" role="status"></small></div>' +
@@ -211,6 +211,7 @@
             '<div class="duel-pace" role="group" aria-label="每题作答时间">' +
               '<button type="button" class="sky-pill is-on" data-seconds="10">每题 10 秒</button>' +
               '<button type="button" class="sky-pill" data-seconds="15">每题 15 秒</button>' +
+              '<button type="button" class="sky-pill" data-seconds="20" hidden>每题 20 秒</button>' +
               '<small>答错或超时扣一颗心，连对三题额外获得 2 颗宝石。</small>' +
             '</div>' +
             '<div class="sky-lobby-actions">' +
@@ -276,7 +277,12 @@
       '<details class="sky-contracts"><summary>冒险悬赏</summary>'+list(ensureQuests(profile))+'</details>';
   }
 
-  function tierChip(scope,tier) {
+  function tierChip(profile,scope,tier) {
+    if (MT.skyJunior.active(profile)) {
+      var j=profile.junior;
+      var text=scope==='mul'||scope==='div' ? '点亮口诀 '+j[scope].length+'/45' : '二年级';
+      return '<div class="sky-stat-chip"><span>'+text+'</span><b>'+MT.skyJunior.label(profile,scope)+'</b></div>';
+    }
     var label = '当前段位';
     if (scope==='mul' || scope==='div') label = '掌握口诀 ' + MT.skyTables.count(scope) + '/' + MT.skyTables.total;
     return '<div class="sky-stat-chip"><span>'+label+'</span><b>Lv.'+tier+' '+MT.skyAdaptive.tierName(scope,tier)+'</b></div>';
@@ -302,7 +308,7 @@
       '<div class="sky-stats-strip">' +
         '<div class="sky-stat-chip"><span>'+(reason==='duel' ? '对战进度' : '抵达岛屿')+'</span><b>第 ' + islandNum + (reason==='duel' ? ' 战' : ' 岛')+'</b></div>' +
         '<div class="sky-stat-chip"><span>本局宝石</span><b>💎 +' + runGems + '</b></div>' +
-        tierChip(scope,tier) +
+        tierChip(profile,scope,tier) +
         '<div class="sky-stat-chip"><span>待开盲盒</span><b>🎁 ' + (profile.crates || 0) + ' 个</b></div>' +
       '</div>' +
       notesHTML +
@@ -469,7 +475,7 @@
 
   function renderLobbyStatsHTML(profile, scope) {
     var tier = MT.skyAdaptive.getDomainTier(profile, scope);
-    return tierChip(scope,tier) +
+    return tierChip(profile,scope,tier) +
       '<div class="sky-stat-chip"><span>最高岛屿</span><b>第 ' + Math.max(1, profile.bestIsland) + ' 岛</b></div>' +
       '<div class="sky-stat-chip"><span>蓝宝石</span><b>💎 ' + profile.gems + '</b></div>' +
       '<div class="sky-stat-chip"><span>最高连对</span><b>🔥 ' + profile.bestStreak + '</b></div>';

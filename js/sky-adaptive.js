@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 MT.skyTables、四则题库、MT.progress、MT.storage 和 MT.skyDaily。
+ * [INPUT]: 读取 MT.skyJunior、MT.skyTables、四则题库、MT.progress、MT.storage 和 MT.skyDaily。
  * [OUTPUT]: MT.skyAdaptive 提供分科定级、分阶出题、提示、干扰项与错题同步。
  * [POS]: 连接主站题本和冒险回合，独立于场景渲染。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -59,6 +59,7 @@
 
   function createProfile() {
     return {
+      junior: MT.skyJunior.fresh(),
       tableProgress: { mul: 0, div: 0 },
       rating: 370,
       tier: 4,
@@ -92,6 +93,7 @@
     if (typeof raw.rating === 'number' && isFinite(raw.rating)) {
       d.rating = clamp(Math.round(raw.rating), RATING_MIN, RATING_MAX);
     }
+    d.junior=MT.skyJunior.restore(raw.junior);
     d.tier = tierFromRating(d.rating);
     if (typeof raw.placementLeft === 'number' && isFinite(raw.placementLeft)) {
       d.placementLeft = clamp(Math.floor(raw.placementLeft), 0, 5);
@@ -164,6 +166,7 @@
   var tables = MT.skyTables, practiceTier = tables.tier;
 
   function getDomainTier(profile, scope) {
+    if (MT.skyJunior.active(profile)) return MT.skyJunior.tier(profile,scope || profile.junior.scope);
     var dom = domainOf(scope || profile.taskScope);
     if (dom==='mul' || dom==='div') return practiceTier(profile,dom);
     if (profile.tiers && typeof profile.tiers[dom] === 'number') return clamp(profile.tiers[dom], 1, 10);
@@ -597,7 +600,9 @@
     return null;
   }
 
+  var makers={add:makeAdd,sub:makeSub,mul:makeMul,div:makeDiv};
   function nextQuestion(profile, session) {
+    if (MT.skyJunior.active(profile)) return MT.skyJunior.next(profile,session,makers);
     var scopeDef = TASK_SCOPES[session.scope] || TASK_SCOPES.addsub;
     var ops = scopeDef.ops;
     var tier = getDomainTier(profile, session.scope);
@@ -703,6 +708,7 @@
   }
 
   function recordAnswer(profile, session, question, isCorrect, thinkMs, usedHint) {
+    if (MT.skyJunior.active(profile)) return MT.skyJunior.record(profile,session,question,isCorrect,usedHint);
     var dom = domainOf(session.scope);
     if (!profile.ratings) profile.ratings = { addsub: profile.rating || 370, mul: 280, div: 250, all: 340 };
     if (!profile.tiers) profile.tiers = { addsub: tierFromRating(profile.ratings.addsub), mul: tierFromRating(profile.ratings.mul), div: tierFromRating(profile.ratings.div), all: tierFromRating(profile.ratings.all) };

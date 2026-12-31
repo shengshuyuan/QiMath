@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 sky-ui.js 的节点、答题回调、游戏状态、MT.skyAdaptive 练习阶段和 MT.skyTables 口诀目标。
+ * [INPUT]: 读取 MT.skyJuniorUI 学习范围、sky-ui.js 的节点、答题回调、游戏状态、MT.skyAdaptive 练习阶段、MT.skyJunior 和 MT.skyTables 口诀目标。
  * [OUTPUT]: MT.skyHUD.create 返回当前视图的节点、弹窗焦点与反馈方法。
  * [POS]: 同步大厅角色、任务、题卡、数字盘、跳跃提示、目标和半程装备与怪物战术选择。判题和计时由 sky-game.js 驱动。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -154,7 +154,7 @@
 
     function guide() {
       var guide = S.modeDef.guide;
-      if (S.modeDef.id === 'boss' && getProfile().relaxMode) guide = '跳过红圈得 2 颗宝石。悠闲模式碰圈不扣心！';
+      if (S.modeDef.id === 'boss' && MT.skyJunior.relaxed(getProfile())) guide = '跳过红圈得 2 颗宝石。悠闲模式碰圈不扣心！';
       if (!S.renderer.webgl && (S.modeDef.id === 'critter' || S.modeDef.id === 'boss')) guide = '点正确的数字牌，击碎水晶！';
       dom.guideText.textContent = guide;
       dom.guide.hidden = false;
@@ -179,6 +179,7 @@
 
     function actionTip() {
       if (S.modeDef.id==='totem' && S.player.totemLit) return '再跳对一座图腾，多得 3 颗宝石';
+      if (S.question.rescue) return '🐰 答对昨天的错题，救出小兔！';
       if (S.question.isRetry) return '再试一次，慢慢算';
       if (S.question.isBounty) return '⭐ 悬赏题，答对双倍宝石';
       if (S.modeDef.id === 'totem' && S.islandFreed<GOALS_PER_ISLAND-1) return '可选挑战 · 连跳两座正确图腾 +3 💎';
@@ -264,12 +265,12 @@
         }
       }
       dom.islandBadge.textContent = '第 ' + S.islandNum + ' 岛 · ' + (S.modeDef ? S.modeDef.name : '');
-      dom.tierBadge.textContent = 'Lv.' + tier + ' ' + MT.skyAdaptive.tierName(S.scope,tier);
+      dom.tierBadge.textContent = MT.skyJunior.active(p) ? MT.skyJunior.label(p,S.scope) : 'Lv.' + tier + ' ' + MT.skyAdaptive.tierName(S.scope,tier);
       if (S.player.gift) dom.tierBadge.textContent = S.player.gift === 'shield' ? '🛡 护盾 ×1' : '💎 每题 +3';
       dom.gemsNum.textContent = p.gems;
 
-      dom.timerVal.textContent = p.relaxMode ? '🌱 悠闲' : fmtTime(S.timeLeft);
-      dom.timerBox.classList.toggle('is-urgent', !p.relaxMode && S.timeLeft <= 10 && S.wildLeft <= 0);
+      dom.timerVal.textContent = MT.skyJunior.relaxed(p) ? '🌱 悠闲' : fmtTime(S.timeLeft);
+      dom.timerBox.classList.toggle('is-urgent', !MT.skyJunior.relaxed(p) && S.timeLeft <= 10 && S.wildLeft <= 0);
       dom.timerBox.classList.toggle('is-frozen', S.wildLeft > 0);
 
       var ready = S.wildCharge >= 100 && S.wildLeft <= 0;
@@ -358,6 +359,46 @@
       });
     }
 
+    function bindLobby(saveProfile,renderLobbyStats,duel) {
+      MT.skyJuniorUI.mount(S,dom,function () {
+        renderLobbyStats();
+        duel.lobby();
+        saveProfile();
+      });
+      dom.scopeRow.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-sky-scope]');
+        if (!btn) return;
+        S.scope = btn.dataset.skyScope;
+        var p=getProfile();
+        if (MT.skyJunior.active(p)) p.junior.scope=S.scope;
+        else p.taskScope=S.scope;
+        saveProfile();
+        MT.skyHUD.syncPills(dom.scopeRow, 'skyScope', S.scope);
+        renderLobbyStats();
+        duel.lobby();
+        if (MT.sound) MT.sound.play('click');
+      });
+
+      dom.modeRow.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-sky-mode]');
+        if (!btn) return;
+        S.preferredMode = btn.dataset.skyMode;
+        duel.lobby();
+        if (MT.sound) MT.sound.play('click');
+      });
+
+      dom.lobby.addEventListener('click', function (e) {
+        var pace = e.target.closest('[data-sky-pace]');
+        if (!pace) return;
+        var p = getProfile();
+        if (MT.skyJunior.active(p)) p.junior.relax=pace.dataset.skyPace==='relax';
+        else p.relaxMode=pace.dataset.skyPace==='relax';
+        saveProfile();
+        MT.skyHUD.syncPills(dom.lobby.querySelector('.sky-pace-row'),'skyPace',pace.dataset.skyPace);
+        if (MT.sound) MT.sound.play('click');
+      });
+
+    }
     function bindAvatar(saveProfile) {
       dom.lobby.querySelector('.sky-avatars').onclick = function (e) {
         var button=e.target.closest('[data-avatar]');
@@ -373,7 +414,8 @@
       var isTable = S.scope==='mul' || S.scope==='div';
       var goal = dom.lobby.querySelector('#sky-table-goal');
       goal.textContent = '';
-      if (isTable && MT.skyAdaptive.getDomainTier(p,S.scope)<=7) {
+      if (MT.skyJunior.active(p)) goal.textContent=MT.skyJunior.label(p,S.scope);
+      else if (isTable && MT.skyAdaptive.getDomainTier(p,S.scope)<=7) {
         goal.textContent = MT.skyTables.count(S.scope) < MT.skyTables.required
           ? '表内练习目标 · 掌握 '+MT.skyTables.required+' 条口诀' : '口诀已达标，继续完成表内练习';
       }
@@ -383,7 +425,7 @@
       if (p.daily!==previous) saveProfile();
       dom.crateBadge.textContent = p.crates > 0 ? (' 🎁' + p.crates) : '';
     }
-    return { dom: dom, bindAvatar:bindAvatar, lobbyStats:lobbyStats, render: renderHUD, toast: showToast, delta: flashTimerDelta,
+    return { dom: dom, bindLobby:bindLobby, bindAvatar:bindAvatar, lobbyStats:lobbyStats, render: renderHUD, toast: showToast, delta: flashTimerDelta,
       toggleKeypad:toggleKeypad, keypadInput:handleKeypadInput,
       guide: guide, ringCue: ringCue, select: select, question: question, reward: reward, retry: retry, reset: reset,
       reduced: reduced, pause: pause, offer: offer };

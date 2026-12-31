@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 sky-duel-art.js、skyModes、skyHUD、skyRenderer 与题目选项。
+ * [INPUT]: 依赖 MT.skyJunior 的小龙保护和分组提示、sky-duel-art.js、skyModes、skyHUD、skyRenderer 与题目选项。
  * [OUTPUT]: MT.skyDuel 提供半程战术、卡题练习、针对性再战、玩法提示、光球回合时钟、答题锁、触盾声、敌方血量和对战输入。
  * [POS]: sky-game.js 接收命中事件并结算。动画只读取回合，不自行扣心。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -88,7 +88,7 @@
       chain.setAttribute('aria-label','三连击进度 '+count+' / 3');
       Array.from(chain.children).forEach(function (star,i) { star.classList.toggle('lit',i<count); });
     }
-    var seconds = 10, lastKey = -1, turn, enemy, view;
+    var junior, seconds = 10, lastKey = -1, turn, enemy, view;
     var art = MT.skyDuelArt;
     var misses, practice, rehearsed, timeouts, mistakes, review;
     function setPace(value) {
@@ -120,6 +120,16 @@
     };
     function lobby() {
       var enabled = S.preferredMode === 'duel';
+      var on=MT.skyJunior.active(MT.progress.sky);
+      if (on!==junior) {
+        junior=on;
+        seconds=on ? 20 : 10;
+        speed.querySelector('[data-seconds="20"]').hidden=!on;
+        speed.querySelector('small').textContent=on ? '每题第一次答错或超时，小龙帮你挡住。再错才扣心。' :
+          '答错或超时扣一颗心，连对三题额外获得 2 颗宝石。';
+        dom.modeRow.querySelector('[data-sky-mode="duel"] small').textContent=on ? '小龙守护 · 6 题一战' : '答对反弹 · 超时扣心';
+        MT.skyHUD.syncPills(speed,'seconds',String(seconds));
+      }
       dom.lobby.classList.toggle('select-duel',enabled);
       dom.lobby.querySelector('#sky-mode-tip').textContent = tips[S.preferredMode] || tips.auto;
       dom.lobby.querySelector('.sky-cover p').textContent = enabled ?
@@ -127,7 +137,7 @@
       dom.btnStart.textContent = enabled ? '开始对战 →' : '出发闯关 →';
       if (enabled) {
         var summary = document.createElement('small');
-        summary.textContent=MT.skyAdaptive.TASK_SCOPES[S.scope].label+' · 每题 '+seconds+' 秒';
+        summary.textContent=(junior && S.scope==='all'?'综合复习':MT.skyAdaptive.TASK_SCOPES[S.scope].label)+' · 每题 '+seconds+' 秒';
         dom.btnStart.appendChild(summary);
       }
       MT.skyHUD.syncPills(dom.modeRow,'skyMode',S.preferredMode);
@@ -195,9 +205,9 @@
       if (S.player.gift==='quake') dom.promptSub.textContent=state.extra ? '重拳已破 · 本题多 3 秒' : '答对这一题，震退重拳';
       if (S.player.gift==='star') dom.promptSub.textContent='夺回宝石 · 每次命中额外 +3 💎';
       if (S.player.gift==='shield') dom.promptSub.textContent='泡泡护盾 · 可挡一次伤害';
+      if (S.question.rescue) dom.promptSub.textContent='🐰 答对昨天的错题，救出小兔！';
       if (practice) {
-        dom.hintBar.hidden=false;
-        dom.hintBar.textContent='提示 · '+S.question.hint;
+        MT.skyJunior.hint(S.question,dom.hintBar);
         dom.promptSub.textContent='练习一次，不扣心、不计分';
       }
       health();
@@ -229,7 +239,8 @@
         button.disabled = true;
         if (i===turn.index) button.className = turn.correct ? 'right' : 'wrong';
       });
-      turn.blocked=!turn.correct && S.player.gift==='shield';
+      turn.dragon=!practice && !turn.correct && MT.skyJunior.guard(S);
+      turn.blocked=turn.dragon || (!turn.correct && S.player.gift==='shield');
       turn.special=!practice && turn.correct && !S.modeState.spent &&
         (turn.ember || S.player.gift==='quake');
       turn.telegraph=!practice && turn.preview && turn.correct;
@@ -245,10 +256,10 @@
       feedback.className = 'duel-feedback ' + (turn.correct ? 'counter' : 'danger');
       if (turn.blocked || practice) {
         bar.dataset.phase='counter';
-        digits.textContent=practice ? '练习' : '护盾';
-        label.textContent=practice ? '再试一遍' : '护盾展开';
+        digits.textContent=practice ? '练习' : turn.dragon ? '小龙' : '护盾';
+        label.textContent=practice ? '再试一遍' : turn.dragon ? '小龙守护' : '护盾展开';
         feedback.className='duel-feedback counter';
-        feedback.textContent=practice ? '练习' : '护盾展开';
+        feedback.textContent=practice ? '练习' : turn.dragon ? '小龙守护！' : '护盾展开';
       }
       sound(turn.correct ? 'dash' : 'wave');
     }
@@ -287,7 +298,12 @@
         // 超时重试不算独立掌握，也不把未提交的答案写进错题本。
         if (S.question.op==='mul' || S.question.op==='div') S.question.isRetry=true;
         S.streak = 0;
-        MT.skyModes.takeHit(S);
+        if (!MT.skyJunior.protect(S)) MT.skyModes.takeHit(S);
+        if (junior) {
+          MT.skyJunior.miss(S.session);
+          S.question.isRetry=true;
+          MT.skyJunior.hint(S.question,dom.hintBar);
+        }
         hud.render();
         hud.retry(null,blocked);
         sound(blocked ? 'parry' : 'hurt');
@@ -296,13 +312,13 @@
       }
       turn.defeated = S.islandFreed===goals;
       comboMeter(turn.combo ? 3 : S.streak%3);
-      label.textContent=turn.correct ? '反击命中' : blocked ? '护盾格挡' : '受到攻击';
+      label.textContent=turn.correct ? '反击命中' : turn.dragon ? '小龙格挡' : blocked ? '护盾格挡' : '受到攻击';
       digits.textContent=turn.correct ? S.streak+' 连对' : blocked ? '安全' : '−1 ♥';
       dom.promptExpr.classList.toggle('duel-long',dom.promptExpr.textContent.length>10);
       health();
       root.classList.add(turn.correct || blocked ? 'duel-hit' : 'duel-hurt');
       feedback.textContent = turn.correct ? (turn.defeated ? '击破！' : '命中！')+'  💎 +'+(S.runGems-gain) :
-        blocked ? '盾碎了，没掉心' : '−1 ♥';
+        turn.dragon ? '小龙挡住啦！' : blocked ? '盾碎了，没掉心' : '−1 ♥';
       dom.promptSub.textContent = turn.correct ? (turn.defeated ? '对手已击败！' : '答对了！') : '再试一次，还是这道题';
       if (turn.telegraph) {
         feedback.textContent=S.modeState.tactic.cue;

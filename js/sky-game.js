@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 MT.skyDaily、MT.skyDuel、MT.skyAdaptive、skyModes、skyHUD、skyUI、skyMotion、skyRenderer 和 MT.sound。
+ * [INPUT]: 读取 MT.skyJunior、MT.skyJuniorUI、MT.skyDaily、MT.skyDuel、MT.skyAdaptive、skyModes、skyHUD、skyUI、skyMotion、skyRenderer 和 MT.sound。
  * [OUTPUT]: MT.sky 提供挂载、卸载、开局与游戏状态。
  * [POS]: 分派普通冒险与战术奖励、错题再战和逐题计时分流、物理循环、金环加成、判题与过岛。同步题卡输入方式和面板返回焦点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -75,36 +75,7 @@
   }
   function bindEvents() {
     hud.bindAvatar(saveProfile);
-    dom.scopeRow.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-sky-scope]');
-      if (!btn) return;
-      S.scope = btn.dataset.skyScope;
-      getProfile().taskScope = S.scope;
-      saveProfile();
-      MT.skyHUD.syncPills(dom.scopeRow, 'skyScope', S.scope);
-      renderLobbyStats();
-      duel.lobby();
-      if (MT.sound) MT.sound.play('click');
-    });
-
-    dom.modeRow.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-sky-mode]');
-      if (!btn) return;
-      S.preferredMode = btn.dataset.skyMode;
-      duel.lobby();
-      if (MT.sound) MT.sound.play('click');
-    });
-
-    dom.lobby.addEventListener('click', function (e) {
-      var pace = e.target.closest('[data-sky-pace]');
-      if (!pace) return;
-      var p = getProfile();
-      p.relaxMode = pace.dataset.skyPace === 'relax';
-      saveProfile();
-      MT.skyHUD.syncPills(dom.lobby.querySelector('.sky-pace-row'),'skyPace',pace.dataset.skyPace);
-      if (MT.sound) MT.sound.play('click');
-    });
-
+    hud.bindLobby(saveProfile,renderLobbyStats,duel);
     dom.btnStart.addEventListener('click', function () {
       if (MT.speech) MT.speech.warmup();
       if (MT.sound) MT.sound.play('click');
@@ -144,8 +115,7 @@
       if (!S.question) return;
       if (S.usedHint && !dom.hintBar.hidden) { dom.hintBar.hidden=true; return; }
       S.usedHint = true;
-      dom.hintBar.textContent = '💡 ' + S.question.hint;
-      dom.hintBar.hidden = false;
+      MT.skyJunior.hint(S.question,dom.hintBar);
       if (MT.sound) MT.sound.play('click');
       if (MT.speech) MT.speech.play(S.question.hint, 'calc');
     });
@@ -249,6 +219,7 @@
 
   // ---- 大厅、营地（宠物 3 阶进化 / 尾迹 / Boss 盲盒开箱） ----
   function renderLobbyStats() {
+    MT.skyJuniorUI.render(S,dom);
     hud.lobbyStats(saveProfile);
   }
   function openCamp() {
@@ -315,7 +286,9 @@
 
     if (S.renderer) {
       var tier = MT.skyAdaptive.getDomainTier(getProfile(), S.scope);
-      S.renderer.setTheme(islandNum===1 ? 0 : Math.floor((tier - 1) / 3) + ((islandNum - 1) % 2), S.modeDef.id);
+      var theme=islandNum===1 ? 0 : Math.floor((tier-1)/3)+((islandNum-1)%2);
+      if (MT.skyJunior.active(getProfile())) theme=MT.skyJunior.info(getProfile()).index;
+      S.renderer.setTheme(theme,S.modeDef.id);
       S.renderer.setGateOpen(false);
     }
 
@@ -338,7 +311,7 @@
     S.keypadValue = '';
     S.autoTarget = null;
     if (S.modeDef.id!=='duel') S.modeState = MT.skyModes.setupQuestion(S.renderer, S.modeDef.id, S.question, S.islandNum);
-    S.modeState.relaxed = !!p.relaxMode;
+    S.modeState.relaxed = MT.skyJunior.relaxed(p);
     hud.question();
     if (S.modeState.duel) duel.begin();
   }
@@ -372,10 +345,11 @@
       var gemGain = ((S.question.isBounty ? 6 : 3) + foxLv) * mult + (S.wildLeft > 0 ? 2 : 0);
       gemGain += pairBonus + MT.skyModes.gemBonus(S.player,S.modeState);
       if (S.modeState.duel) gemGain += (S.modeState.counterBonus||0) + (S.streak%3===0 ? 2 : 0);
+      gemGain+=outcome.bonus||0;
       p.gems += gemGain;
       S.runGems += gemGain;
 
-      if (!p.relaxMode && !S.modeState.duel) {
+      if (!MT.skyJunior.relaxed(p) && !S.modeState.duel) {
         var bonusSec = Math.round(S.question.timeBonus + (isFlashMode ? 2 : 0));
         S.timeLeft = Math.min(TIME_CAP, S.timeLeft + bonusSec);
         hud.delta('+' + bonusSec + 's');
@@ -405,7 +379,8 @@
         MT.badges.unlock('sky_explorer');
         if (S.streak >= 5) MT.badges.unlock('sky_streak');
       }
-      if (doneQ.length) hud.toast('🎯 任务完成 · ' + doneQ[0], 'up');
+      if (S.question.junior && outcome.coachMsg) hud.toast(outcome.coachMsg,'up');
+      else if (doneQ.length) hud.toast('🎯 任务完成 · ' + doneQ[0], 'up');
       else if (outcome.coachMsg) hud.toast(outcome.coachMsg, 'up');
 
       hud.toggleKeypad(false);
@@ -419,17 +394,18 @@
       else S.nextQTimer = 0.62; // 帧驱动切题计时，暂停自动冻结永不死锁
     } else {
       S.streak = 0;
-      var protectedHit = MT.skyModes.takeHit(S);
-      if (!S.modeState.duel && !p.relaxMode && outcome.comfortTimeBonus > 0) {
+      var dragon = MT.skyJunior.protect(S);
+      var protectedHit = dragon || MT.skyModes.takeHit(S);
+      if (!S.modeState.duel && !MT.skyJunior.relaxed(p) && outcome.comfortTimeBonus > 0) {
         S.timeLeft = Math.min(TIME_CAP, S.timeLeft + outcome.comfortTimeBonus);
         hud.delta('+' + outcome.comfortTimeBonus + 's');
       }
       if (MT.sound) MT.sound.play(protectedHit ? 'parry' : S.modeState.duel ? 'hurt' : 'wrong');
       if (!protectedHit && S.renderer) S.renderer.triggerShake(0.12);
 
-      dom.hintBar.textContent = '💡 ' + S.question.hint;
-      dom.hintBar.hidden = false;
-      if (protectedHit && !S.modeState.duel) hud.toast('护盾挡住了这次扣心，再试一次！', 'up');
+      MT.skyJunior.hint(S.question,dom.hintBar);
+      if (dragon) hud.toast('小龙挡住啦！看提示再试一次','up');
+      else if (protectedHit && !S.modeState.duel) hud.toast('护盾挡住了这次扣心，再试一次！', 'up');
       else if (outcome.coachMsg) hud.toast(outcome.coachMsg, 'calm');
       saveProfile();
       hud.render();
@@ -445,12 +421,13 @@
     if (S.islandNum > p.bestIsland) p.bestIsland = S.islandNum;
     var bonusGems = 10 + (p.pet === 'bunny' && p.petLevels && p.petLevels.bunny >= 3 ? 3 : 0);
     if (S.modeDef.id === 'boss') { p.crates = (p.crates || 0) + 1; bonusGems += 15; }
+    var prize=MT.skyJunior.victory(p);
     p.gems += bonusGems;
     S.runGems += bonusGems;
     var tasks=MT.skyDaily.advance(p,{stage:1,gem:bonusGems,boss:S.modeDef.id==='boss' ? 1 : 0})
       .concat(MT.skyUI.advanceQuests(p, 'island', S.islandNum+1, true));
 
-    if (!p.relaxMode && !S.modeState.duel) {
+    if (!MT.skyJunior.relaxed(p) && !S.modeState.duel) {
       S.timeLeft = Math.min(TIME_CAP, S.timeLeft + 10);
       hud.delta('+10s');
     }
@@ -462,7 +439,8 @@
     }
     if (MT.confetti && !hud.reduced()) MT.confetti.burst();
     dom.guide.hidden=true;
-    if (tasks.length) hud.toast('任务完成 · '+tasks[0],'up');
+    if (prize) hud.toast(prize,'up');
+    else if (tasks.length) hud.toast('任务完成 · '+tasks[0],'up');
     dom.gemsNum.textContent = p.gems;
     dom.streakBanner.textContent = (S.modeDef.id === 'boss' ? '👑 击败巨像 · 🎁 盲盒' : '第 ' + S.islandNum + ' 岛通关') + ' · 💎 +' + bonusGems;
     dom.promptSub.textContent = S.streak + ' 连对 · 飞往第 ' + (S.islandNum+1) + ' 岛';
@@ -635,7 +613,7 @@
       if (S.wildLeft > 0) {
         S.wildLeft = Math.max(0, S.wildLeft - dt);
         if (S.wildLeft <= 0 && S.renderer) S.renderer.setWildMode(false);
-      } else if (!p.relaxMode) {
+      } else if (!MT.skyJunior.relaxed(p)) {
         var prevSec = Math.ceil(S.timeLeft);
         S.timeLeft = Math.max(0, S.timeLeft - dt);
         var curSec = Math.ceil(S.timeLeft);
@@ -728,7 +706,7 @@
             hud.render();
             return;
           }
-          if (MT.sound) MT.sound.play(protectedHit ? 'parry' : S.modeState.duel ? 'hurt' : 'wrong');
+          if (MT.sound) MT.sound.play('hurt');
           if (S.renderer) S.renderer.triggerShake(0.45);
           hud.toast('按 ↑ 跳过红圈，还能得宝石！', 'warn');
           hud.render();
@@ -766,9 +744,9 @@
     duel = MT.skyDuel.create(S,hud,GOALS_PER_ISLAND,{
       answer:handleAnswer, next:spawnNextQuestion, clear:onIslandCleared, end:endRun
     });
-    duel.lobby();
     bindEvents();
     renderLobbyStats();
+    duel.lobby();
     S.renderer = MT.skyRenderer.create(dom.stage, dom.labels, { avatar:p.avatar, hat: p.hat, pet: p.pet, petLevel: (p.petLevels && p.petLevels[p.pet]) || 1 });
     S.renderer.setTrail(p.trail);
     S.lastTs = 0;

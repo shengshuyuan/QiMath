@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on localStorage, window.MT.navigation, window.MT.mul, window.MT.skyAdaptive, window.MT.skyDaily
+ * [INPUT]: depends on localStorage, window.MT.navigation, window.MT.mul, window.MT.skyAdaptive, window.MT.skyDaily, window.MT.skyJunior
  * [OUTPUT]: provides MT.storage (load, save, flush, reset, backup, readBackup, importBackup, defaults)
  * [POS]: 持久化并校验 mt99.progress.v1。先恢复题本，再按本次导入的记录计算乘除阶段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -73,6 +73,7 @@
         rating: 370,
         tier: 4,
         placementLeft: 5,
+        junior: MT.skyJunior ? MT.skyJunior.fresh() : undefined,
         tableProgress: { mul: 0, div: 0 },
         ratings: { addsub: 370, mul: 280, div: 250, all: 340 },
         tiers: { addsub: 4, mul: 1, div: 1, all: 4 },
@@ -258,6 +259,7 @@
         d.sky = MT.skyAdaptive.normalizeProfile(data.sky, d);
       } else {
         var sk = data.sky;
+        if (MT.skyJunior) d.sky.junior=MT.skyJunior.restore(sk.junior);
         if (typeof sk.rating === 'number' && Number.isFinite(sk.rating)) d.sky.rating = Math.max(100, Math.min(1000, Math.round(sk.rating)));
         d.sky.tier = Math.max(1, Math.min(10, Math.floor((d.sky.rating - 100) / 90) + 1));
         if (typeof sk.placementLeft === 'number' && Number.isFinite(sk.placementLeft)) d.sky.placementLeft = Math.max(0, Math.min(5, Math.floor(sk.placementLeft)));
@@ -341,8 +343,9 @@
     });
     if (p.sky !== undefined) {
       requireValid(record(p.sky));
-      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'tableProgress', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'avatar', 'daily', 'relaxMode', 'skyWrong', 'quests'];
+      var skyAllowed = ['rating', 'tier', 'placementLeft', 'ratings', 'tiers', 'placements', 'tableProgress', 'junior', 'gems', 'bestIsland', 'bestStreak', 'totalFreed', 'pet', 'unlockedPets', 'petLevels', 'hat', 'unlockedHats', 'trail', 'unlockedTrails', 'crates', 'taskScope', 'avatar', 'daily', 'relaxMode', 'skyWrong', 'quests'];
       Object.keys(p.sky).forEach(function (k) { requireValid(skyAllowed.indexOf(k) !== -1); });
+      if (p.sky.junior !== undefined) requireValid(MT.skyJunior && MT.skyJunior.valid(p.sky.junior));
       if (p.sky.rating !== undefined) requireValid(number(p.sky.rating) && p.sky.rating >= 100 && p.sky.rating <= 1000);
       if (p.sky.tier !== undefined) requireValid(number(p.sky.tier) && p.sky.tier >= 1 && p.sky.tier <= 10);
       if (p.sky.placementLeft !== undefined) requireValid(number(p.sky.placementLeft) && p.sky.placementLeft <= 5);

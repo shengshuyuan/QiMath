@@ -1,0 +1,79 @@
+/**
+ * [INPUT]: 读取 sky-junior-ui 的五岛进度、范围开关与 sky-duel 倒计时选择。
+ * [OUTPUT]: 显示模式分段按钮、家长设置、岛屿、分组提示与小屏布局。
+ * [POS]: 在大厅和对战样式后加载，保留经典模式的控件和战斗布局。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.jr-head,.jr-heading,.jr-daily,.jr-confirm {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;
+}
+.jr-head { margin-bottom:13px; }
+.jr-switch { display:flex; background:#eaf2ff; border-radius:16px; padding:3px; }
+.jr-head button,#jr-settings button {
+  cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;
+  border:0; border-radius:13px; color:#465d80; font-family:inherit; line-height:1.2;
+  font-size:14px; font-weight:800; background:none; min-height:44px; padding:0 15px;
+}
+.jr-switch [aria-pressed="true"] { background:white; color:#1657c0; box-shadow:0 2px 5px #27549830; }
+.jr-switch [data-junior="on"][aria-pressed="true"] { background:#086854; color:white; }
+.jr-switch [aria-pressed="true"] svg path:first-child { fill:#beef8f; }
+.jr-head .jr-parent { padding-inline:5px; color:#405b82; font-size:13px; }
+.jr-head button[hidden],.jr-map[hidden],#jr-settings[hidden],.duel-pace button[hidden] { display:none; }
+#jr-settings { padding:14px; border:1px solid #c4d8f6; background:#f6faff; border-radius:16px; margin-bottom:12px; font-size:14px; }
+#jr-settings label { display:flex; align-items:center; gap:6px; min-height:44px; }
+#jr-settings input[type=checkbox] { width:19px; height:19px; accent-color:#147960; }
+#jr-settings input[name=check] { width:64px; border:1px solid #98b7d7; font-size:16px; padding:6px; min-height:44px; border-radius:10px; }
+#jr-settings button { color:white; background:#1667c4; }
+#jr-settings small { color:#a93023; }
+.jr-map { padding:10px 14px; margin-bottom:15px; border-radius:18px; background:linear-gradient(#def4ff,#f1fbff 62%,#e4f8ee); border:1px solid #b5e2e6; }
+.jr-heading { color:#123f69; font-size:15px; }
+.jr-heading span,.jr-daily { font-size:12px; color:#165c58; font-weight:750; }
+.jr-route { position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin:4px 0 8px; }
+.jr-route::before { content:''; position:absolute; left:10%; right:10%; top:23px; border-top:3px dotted #8cbbc9; }
+.jr-stop { position:relative; display:grid; justify-items:center; color:#19597c; font-size:12px; font-weight:750; }
+.jr-stop.locked { color:#526989; }
+.jr-stop.locked svg { filter:grayscale(.94); opacity:.54; }
+.jr-stop.here span { background:#087661; color:#fff; border-radius:14px; padding:1px 7px; }
+.jr-stop.here svg { filter:drop-shadow(0 2px 2px #18816d4d); }
+@media (prefers-reduced-motion:no-preference) {
+  .jr-stop.here svg { animation:jr-rise 2.2s ease-in-out infinite alternate; }
+  @keyframes jr-rise { to { transform:translateY(-3px); } }
+}
+.is-junior #sky-scope-row button:disabled { cursor:default; background:#edf1f5; color:#657082; box-shadow:none; transform:none; }
+.select-duel.is-junior .duel-pace { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.junior-groups { display:flex; flex-wrap:wrap; gap:4px; justify-content:center; margin-top:4px; }
+.junior-groups i { font:normal 10px/1.4 system-ui; letter-spacing:1px; border:1px solid #d4a255; background:#fff; color:#d14c2d; padding:1px 4px; border-radius:10px; }
+@container (max-width:480px) {
+  .jr-head button { padding-inline:8px; font-size:13px; }
+  .jr-head .jr-parent { padding-inline:2px; font-size:12px; }
+  .jr-map { padding-inline:8px; }
+  .jr-stop.here span { padding-inline:4px; }
+  .jr-stop,.jr-daily,.jr-heading span { font-size:11px; }
+  .select-duel.is-junior .duel-pace button { font-size:12px; }
+}
+.jr-prize { margin-top:5px; font-size:12px; color:#6e4512; font-weight:750; }
+.jr-rescue {
+  width:100%; margin-top:8px; min-height:44px; border:1px solid #ecbc73; border-radius:14px;
+  font:inherit; font-size:14px; font-weight:800; color:#7a3c12; background:#fff1c9; cursor:pointer;
+}
+.jr-rescue:hover { background:#ffdf90; }
+.jr-rescue:active { transform:translateY(1px); }
+.jr-side { padding-inline:8px; }
+.jr-side .jr-stop,.jr-side .jr-daily,.jr-side .jr-heading span { font-size:11px; }
+.jr-side .jr-stop.here span { padding-inline:4px; }
+@container (min-width:851px) {
+  .sky-setup .jr-map { display:none; }
+  .is-junior .sky-cover { height:21%; min-height:130px; }
+}
+@container (max-width:850px) {
+  .sky-record .jr-map { display:none; }
+}
+.sky-setup:has(.jr-head) .sky-lobby-actions {
+  position:sticky; bottom:0; z-index:3; padding:9px 0 10px; margin-block:-6px;
+  background:white; box-shadow:0 -8px 12px -9px #36608e3b;
+}
+.sky-shell.junior-play.is-duel .sky-toast { top:33%; }
+@media (max-height:600px) {
+  .sky-shell.junior-play.is-duel .sky-toast { top:36%; }
+  .junior-groups i { font-size:8px; }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * [INPUT]: 加载基础运算、存储、Three.js、离线模型、动作和关卡脚本。
+ * [INPUT]: 加载基础运算、二年级模式、存储、Three.js、离线模型、动作和关卡脚本。
  * [OUTPUT]: 校验大厅选项、暂停与错题回顾、头模面数、双角色网格、触盾时序、战术奖励、图腾连跳、每日任务、方块飞行、乘除口诀覆盖率、错题复习与分阶、错题分流、升降阶、装备、金环、闪避、碰撞保护、五岛回位、过门声画同步与对战计时。
  * [POS]: 用模拟渲染器独立验证云海冒险规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -28,7 +28,7 @@ var ctx = {
 ctx.window = ctx;
 vm.createContext(ctx);
 
-['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-daily.js', 'sky-tables.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
+['core.js', 'ops.js', 'mul.js', 'div.js', 'add.js', 'sub.js', 'storage.js', 'sky-daily.js', 'sky-tables.js', 'sky-junior.js', 'sky-junior-ui.js', 'sky-adaptive.js', 'sky-motion.js', 'sky-modes.js',
   'vendor/three.min.js', 'sky-cast.js', 'sky-dragon.js', 'sky-scout.js', 'sky-explorer.js', 'sky-meshes.js', 'sky-art.js', 'sky-duel-art.js', 'sky-duel.js', 'sky-ui.js', 'sky-hud.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
 });
